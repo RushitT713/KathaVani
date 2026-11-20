@@ -1,0 +1,42 @@
+# === Core Framework ===
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# === Database ===
+motor==3.7.0                   # async MongoDB driver
+pymongo==4.11.3
+beanie==1.27.0                 # MongoDB ODM for async
+
+# === Task Queue ===
+celery[redis]==5.4.0
+redis==5.2.1
+
+# === AI / LLM ===
+google-genai==1.10.0           # Gemini SDK
+langchain==0.3.14
+langchain-google-genai==2.0.8
+
+# === OCR ===
+pytesseract==0.3.13
+Pillow>=11.0.0
+
+# === Image Generation ===
+httpx==0.28.1                  # for Stability AI & Hugging Face REST APIs
+
+# === TTS (Text to Speech) ===
+edge-tts>=7.0.0                # Free Gujarati TTS (Dhwani & Niranjan voices)
+google-cloud-texttospeech==2.24.0
+
+# === Video Assembly ===
+moviepy>=2.2.1
+
+# === Utilities ===
+pydantic==2.10.4
+pydantic-settings==2.7.1
+python-dotenv==1.0.1
+websockets==14.2
+
+# === Dev / Testing ===
+pytest==8.3.4
+pytest-asyncio==0.25.0

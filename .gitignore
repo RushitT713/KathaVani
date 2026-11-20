@@ -1,0 +1,48 @@
+# ═══════════════════════════════════════════════════════════════
+#  Kathavani — કથાવાણી
+#  Gujarati Story → Upload-Ready Video Pipeline
+# ═══════════════════════════════════════════════════════════════
+
+# Dependencies
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# Environment
+.env
+.env.local
+.env.*.local
+server/credentials/
+
+# Media & Output (generated files)
+server/media/
+server/output/
+server/.local/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+npm-debug.log*
+
+# Vite
+client/dist/
+
+.env*
+venv/
+.venv/
