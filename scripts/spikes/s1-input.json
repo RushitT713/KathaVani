@@ -1,0 +1,22 @@
+{
+  "character": {
+    "key": "jackal",
+    "visualDescription": "a slender Indian jackal with golden-ochre fur, a long bushy tail tipped in cream, large almond eyes, tall pointed ears with terracotta inner ears and a long narrow snout; he wears a short indigo-blue dhoti with white dot patterns tied at the waist, a terracotta scarf with scalloped cream edges knotted around his neck, a small gold hoop earring in his left ear and a thin gold anklet on one hind leg; signature detail: a mischievous half-smile",
+    "costumeTokens": ["golden-ochre fur", "cream-tipped bushy tail", "indigo dhoti with white dots", "terracotta scalloped scarf", "gold hoop earring", "gold anklet"]
+  },
+  "poses": [
+    { "name": "talk", "description": "standing upright on his hind legs, mouth open mid-sentence, one front paw raised and gesturing", "expression": "sly and confident" },
+    { "name": "scared", "description": "crouching low with ears flattened back, tail tucked between his legs, front paws raised defensively", "expression": "wide-eyed fear" },
+    { "name": "run", "description": "running at full stretch on all four legs, legs extended, tail streaming behind", "expression": "panicked determination" }
+  ],
+  "location": {
+    "key": "river",
+    "description": "a wide calm river with a muddy bank, a large banyan tree with hanging aerial roots on the left bank, reeds and lotus leaves at the water's edge, distant low hills",
+    "timeOfDay": "golden late afternoon"
+  },
+  "sizes": {
+    "probe": [512, 512],
+    "sheet": [1024, 1024],
+    "plate": [1536, 864]
+  }
+}

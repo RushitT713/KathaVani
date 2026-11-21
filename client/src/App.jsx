@@ -3,7 +3,7 @@
  *
  * Routes:
  *  /           → Landing page (your original design)
- *  /dashboard  → Pipeline dashboard (create & monitor videos)
+ *  /dashboard  → Empty Studio shell
  */
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom'

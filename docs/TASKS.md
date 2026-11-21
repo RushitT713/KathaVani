@@ -10,13 +10,13 @@ Legend: **P0** = needed for the deadline · P1 = do if ahead · ⚠ = known risk
 Goal: everything boots, and the three biggest unknowns are answered before the real build.
 
 ### Scaffolding
-- [ ] Root `package.json` with `dev` script (concurrently: client, server, worker) and `smoke`
-- [ ] `server/`: Express 5, Mongoose 8, dotenv, zod, multer, `@google/genai`, cors; ESM; `GET /api/health` (Mongo + keys present + ffmpeg found via the worker heartbeat)
-- [ ] `worker/`: Python 3.11 venv, `requirements.txt` (pymongo, numpy, pillow, rembg, onnxruntime, python-dotenv), job loop with heartbeat, `python -m kv_worker`
-- [ ] Mongo job queue: `Job` model, atomic claim, heartbeat, retry, cancel, re-queue stale `running` jobs on boot (both runners)
-- [ ] File store helper: `storage/projects/<id>/...`, safe static route `/api/files/*`
-- [ ] `.gitignore`: `.env*`, `storage/`, `worker/.venv/`, `assets/audio/**/*.wav|mp3` (if large)
-- [ ] `server/.env.example`, `worker/.env.example` (see repo root `.env.example`)
+- [x] Root `package.json` with `dev` script (concurrently: client, server, worker) and `smoke`
+- [x] `server/`: Express 5, Mongoose 8, dotenv, zod, multer, `@google/genai`, cors; ESM; `GET /api/health` (Mongo + keys present + ffmpeg found via the worker heartbeat)
+- [x] `worker/`: Python 3.11 venv, `requirements.txt` (pymongo, numpy, pillow, rembg, onnxruntime, python-dotenv), job loop with heartbeat, `python -m kv_worker`
+- [x] Mongo job queue: `Job` model, atomic claim, heartbeat, retry, cancel, re-queue stale `running` jobs on boot (both runners)
+- [x] File store helper: `storage/projects/<id>/...`, safe static route `/api/files/*`
+- [x] `.gitignore`: `.env*`, `storage/`, `worker/.venv/`, `assets/audio/**/*.wav|mp3` (if large)
+- [x] `server/.env.example`, `worker/.env.example` (see repo root `.env.example`)
 
 ### Spikes (write small scripts in `scripts/spikes/`; keep their outputs in `storage/spikes/`)
 - [ ] **S1 Klein style + consistency ⚠** — via `server/src/providers/cloudflare.js`:
@@ -26,8 +26,8 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
   4. 1 river plate.
   Record neurons used, time and judge scores. Save a side-by-side contact sheet.
   **Decision:** Klein 4B / 9B / manual for sheets; same for poses and plates. Write the decision into `docs/DECISIONS.md`.
-- [ ] **S2 Gemini TTS** — narrator + 2 characters, 1 line each, using the env model ID. Note the free-tier limits hit (RPM/RPD) in `DECISIONS.md`.
-- [ ] **S3 Gujarati render test ⚠** — FFmpeg ASS burn-in of the test line `ક્ષમા, જ્ઞાન, શ્રદ્ધા, બુદ્ધિ, કાર્ય — શિયાળભાઈ!` with Noto Sans Gujarati over a plate; check the conjuncts visually. Also `rembg` on one pose (check outlines and jewellery survive).
+- [x] **S2 Gemini TTS** — narrator + 2 characters, 1 line each, using the env model ID. Note the free-tier limits hit (RPM/RPD) in `DECISIONS.md`.
+- [x] **S3 Gujarati render test ⚠** — FFmpeg ASS burn-in of the test line `ક્ષમા, જ્ઞાન, શ્રદ્ધા, બુદ્ધિ, કાર્ય — શિયાળભાઈ!` with Noto Sans Gujarati over a plate; check the conjuncts visually. Also `rembg` on one pose (check outlines and jewellery survive).
 
 **Accept M0:** `npm run dev` starts all three processes; `/api/health` is green; a dummy job round-trips through both runners; S1–S3 outputs exist and `DECISIONS.md` is written.
 

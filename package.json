@@ -1,0 +1,14 @@
+{
+  "name": "kathavani",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n client,server,worker -c cyan,magenta,yellow \"npm --prefix client run dev\" \"npm --prefix server run dev\" \"node scripts/run-worker.mjs\"",
+    "worker": "node scripts/run-worker.mjs",
+    "smoke": "node scripts/smoke.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  }
+}

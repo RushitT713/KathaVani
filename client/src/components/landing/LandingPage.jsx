@@ -138,14 +138,14 @@ export default function LandingPage() {
       rt.dataset.theme = m
       try {
         localStorage.setItem('kv-theme', m)
-      } catch (err) {}
+      } catch {}
       th.setAttribute('aria-label', m === 'dark' ? 'Switch to light mode' : 'Switch to dark mode')
     }
 
     let st = 'light'
     try {
       st = localStorage.getItem('kv-theme') === 'dark' ? 'dark' : 'light'
-    } catch (err) {}
+    } catch {}
     setT(st)
 
     const onThemeClick = () => setT(rt.dataset.theme === 'dark' ? 'light' : 'dark')
