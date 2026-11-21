@@ -13,13 +13,19 @@ import { loadPrompt, renderPrompt } from '../../server/src/lib/template.js'
 import { spikeDir } from '../../server/src/lib/files.js'
 import { JudgeSchema, judgePasses, judgeScore } from '../../server/src/lib/schemas/judge.js'
 
+// Kept for the record only: its templates were replaced in S1b, so it no longer runs.
+console.log('S1 is frozen (outputs in storage/spikes/s1). Run scripts/spikes/s1b/generate.mjs instead.')
+process.exit(0)
+
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const OUT = spikeDir('s1')
 const MANIFEST = path.join(OUT, 'manifest.json')
 const input = JSON.parse(await readFile(path.join(HERE, 's1-input.json'), 'utf8'))
 const M4 = config.CF_IMAGE_MODEL
 const M9 = config.CF_IMAGE_MODEL_HQ
-const STYLE_BLOCK = loadPrompt('style-block')
+// Superseded by scripts/spikes/s1b (S1 outputs are cached in its manifest). style-block.md was split
+// into style-core + style-character in S1b; the S1 templates it rendered no longer exist in this form.
+const STYLE_BLOCK = `${loadPrompt('style-core')}\n${loadPrompt('style-character')}`
 const AVOID = loadPrompt('avoid')
 const short = (m) => (m === M9 ? '9B' : '4B')
 

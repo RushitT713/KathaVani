@@ -55,6 +55,13 @@ export async function prepareRef(input) {
   return { buffer: data, width: info.width, height: info.height }
 }
 
+/** Klein 9B is off unless CF_IMAGE_HQ_ENABLED=true (S1/S1b: 15× the cost, more drift). */
+export function assertModelAllowed(model, hqEnabled = config.CF_IMAGE_HQ_ENABLED) {
+  if (pricingKey(model) === 'klein-9b' && !hqEnabled) {
+    throw new ProviderError(PROVIDER, 'bad_request', 'Klein 9B is disabled', { hint: 'Set CF_IMAGE_HQ_ENABLED=true in server/.env to allow it.' })
+  }
+}
+
 function credentials() {
   if (!config.CF_ACCOUNT_ID || !config.CF_API_TOKEN) {
     throw new ProviderError(PROVIDER, 'auth', 'CF_ACCOUNT_ID / CF_API_TOKEN missing', { hint: 'Add them to server/.env.' })
@@ -81,6 +88,7 @@ export function classifyCfError(status, body, headers) {
  * @returns {{buffer:Buffer, mime:string, width:number, height:number, seed:number, model:string, neurons:number, ms:number, refDims:object[]}}
  */
 export async function generateImage({ model = config.CF_IMAGE_MODEL, prompt, refs = [], width, height, seed, steps, fetchFn = fetch }) {
+  assertModelAllowed(model)
   const { accountId, token } = credentials()
   if (refs.length > MAX_REFS) throw new ProviderError(PROVIDER, 'bad_request', `At most ${MAX_REFS} reference images`)
   const prepared = await Promise.all(refs.map(prepareRef))

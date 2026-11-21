@@ -170,11 +170,11 @@ Editing anything upstream marks dependants `stale: true` (yellow badge). Nothing
   - Character idle "breath" (±0.5% scale, 3–4 s period).
   - Speaking character "speak-bob" driven by the voice RMS envelope (±1–1.5% vertical squash/stretch + 0.5° tilt on peaks).
 - FR-28 Transitions per shot. Fade in from black at start; fade out at end.
-- FR-29 Overlays: paper grain → border → subtitles (ASS, Noto Sans Gujarati, bottom-centre inside the border, 2 lines max, soft shadow box).
+- FR-29 Overlays: paper grain → border → subtitles (ASS, Noto Sans Gujarati, bottom-centre inside the border, 2 lines max, semi-opaque dark box: ASS BorderStyle 3, ≈ 62 % opaque near-black).
 - FR-30 Audio mix: voice lines at offsets; ambience bed per `ambienceTag` (−24 dB under voice, ducked); SFX at cues; optional music bed; loudness −14 LUFS, −1 dBTP.
 - FR-31 Title card (2.5 s) using the project title in Noto Serif Gujarati over the opening plate. End card (3 s) with the channel name "કથાવાણી".
 - FR-32 Preview render 1280×720 (fast). Final render 1920×1080, H.264 CRF 18, `-preset veryfast` (NVENC optional if available).
-- FR-33 Export package in `storage/projects/<id>/export/`: `video.mp4`, `subtitles.gu.srt`, `thumbnail.jpg` (1280×720: hero frame + Gujarati title), `youtube.txt` (title, description with source credit, tags, chapters from beats).
+- FR-33 Export package in `storage/projects/<id>/export/`: `video.mp4`, `subtitles.gu.srt`, `thumbnail.jpg` (1280×720: hero frame + Gujarati title drawn with ASS/FFmpeg — Pillow has no RAQM and breaks Gujarati shaping), `youtube.txt` (title, description with source credit, tags, chapters from beats).
 - FR-34 Render progress (percentage, ETA) streamed to the UI via the job.
 
 ### 6.6 Settings & Ops (P0 unless noted)

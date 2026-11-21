@@ -47,7 +47,7 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,Noto Sans Gujarati,64,&H00FFFFFF,&H00FFFFFF,&H00201810,&H96000000,-1,0,0,0,100,100,0,0,1,3,2,2,160,160,110,1
+Style: Sub,Noto Sans Gujarati,64,&H00FFFFFF,&H00FFFFFF,&H60101010,&H60101010,-1,0,0,0,100,100,0,0,3,14,0,2,160,160,110,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

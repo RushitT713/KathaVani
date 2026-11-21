@@ -26,6 +26,7 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
   4. 1 river plate.
   Record neurons used, time and judge scores. Save a side-by-side contact sheet.
   **Decision:** Klein 4B / 9B / manual for sheets; same for poses and plates. Write the decision into `docs/DECISIONS.md`.
+- [ ] **S1b Style fidelity retest ⚠ (blocks M2; M1 can proceed)** — `scripts/spikes/s1b/`, 4B only, ≤ 3,000 neurons: style swatch from the refs; STYLE_CORE / STYLE_CHARACTER split; jackal identity ref + sheet + talk/scared/run with full costume tokens; 2 full-bleed river plates + frame detector; checklist judge (re-judge S1: should fail most); S1 vs S1b contact sheet; DECISIONS + PROMPTS updated. Subtitle box style. *Run done (1,243 n): plates fixed; sheet copies the identity crop → sheet approach to be decided (DECISIONS S1b). Tick after Rushit reviews.*
 - [x] **S2 Gemini TTS** — narrator + 2 characters, 1 line each, using the env model ID. Note the free-tier limits hit (RPM/RPD) in `DECISIONS.md`.
 - [x] **S3 Gujarati render test ⚠** — FFmpeg ASS burn-in of the test line `ક્ષમા, જ્ઞાન, શ્રદ્ધા, બુદ્ધિ, કાર્ય — શિયાળભાઈ!` with Noto Sans Gujarati over a plate; check the conjuncts visually. Also `rembg` on one pose (check outlines and jewellery survive).
 
@@ -86,7 +87,7 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 - [ ] P0 Subtitles: generate ASS from line timings (2-line wrap, bottom inside the border) → burn in; write `.srt`
 - [ ] P0 Audio mix (`audio.py`): voices at offsets, ambience beds by tag with ducking, SFX cues, loudness −14 LUFS / −1 dBTP (ffmpeg `loudnorm` two-pass)
 - [ ] P0 Preview (720p) and final (1080p) modes; progress + ETA in the job
-- [ ] P0 Export: video.mp4, subtitles.gu.srt, thumbnail.jpg (hero frame + Gujarati title), youtube.txt (PROMPTS §7)
+- [ ] P0 Export: video.mp4, subtitles.gu.srt, thumbnail.jpg (hero frame + Gujarati title **rendered via ASS/FFmpeg — never Pillow text, no RAQM**), youtube.txt (PROMPTS §7)
 - [ ] P0 Stage 5 UI + **G5**
 - [ ] P1 Procedural particles per ambience tag (rain, dust, fireflies, water shimmer)
 

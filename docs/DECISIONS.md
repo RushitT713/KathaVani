@@ -59,6 +59,40 @@ Observations (my visual review; the judge passed almost everything 5/5 and is to
 - **Judge:** tighten in M2 (temperature 0, a per-token costume checklist, explicit frame/margin check).
 - Budget with 4B: ~3 characters × 2 sheets + ~12 poses + ~4 plates ≈ 2,700 n, ×1.5 retries ≈ 4,000 n → **one video's images fit in one day's 10k**.
 
+### S1b — style fidelity retest (10 images, **1,243 neurons**, 4B only, cap 3,000)
+Review of S1 (Rushit): generic Western cartoon instead of the folk refs; costume drift (dhoti→shorts→briefs); plates framed with cream margins; the probe "lotus" produced people; the judge gave 5/5 to off-style images. **S1 recommendation above is superseded by this section.**
+Contact sheet: `storage/spikes/s1b/contact-sheet.png` (S1 left, S1b right). Scripts: `scripts/spikes/s1b/{prep.py,generate.mjs,report.py}`.
+
+**What changed**
+- **Style swatch** `assets/style/style-swatch.png` replaces the generated style plate: 2×2 character-free crops (ref 1672×941 px): banyan foliage (Jackal & Crocodile, 40,80,360,400), river water (Jackal & Crocodile, 1472,600,1672,800), sky + swirl clouds (Barbarika, 720,80,1000,360), textile carpet (Mystical Bowls, 520,700,900,850). Approved by Rushit.
+- **STYLE_BLOCK split** into STYLE_CORE (medium, outlines, flat pigment, dense dot stippling, "not a Western cartoon") and STYLE_CHARACTER (faces, jewellery, clothing). Plates and style images get CORE only. Plate prompts say "full-bleed, edge to edge" and never "panel"/"frame" (a unit test enforces it); plates use `avoid-plate.md`.
+- **Identity ref** `assets/style/jackal-identity.png`: jackal crop (195,185,815,775) → rembg (alpha ≥ 64, largest component, bottom-right plant erased) → cream. rembg drops the tail at every threshold tried, so the tail lives only in the costume tokens. The costume tokens now describe this jackal (turban, red dotted tunic, cream dhoti with circles, pearls, gold hoop, bracelets, black-and-cream tail), 8 tokens with colours.
+- **Klein 9B disabled by default** (`CF_IMAGE_HQ_ENABLED=false`; the provider refuses 9B unless it's set).
+- **Checklist judge** (PROMPTS §6): swatch + sheet passed as images; evidence-then-boolean per trait; pass computed in code.
+- **Frame detector** `worker/kv_worker/media/frame_detect.py` (uniform margin or straight edge in the outer 15 %, ≥ 2 sides or a ≥ 2 % margin). Flags 5/5 S1 plates and the border bands of 7/7 refs (insets 71–95 px); 0/7 false positives on the ref interiors with borders cropped; 3 synthetic unit tests.
+
+**Results**
+| | S1 | S1b |
+|---|---|---|
+| Checklist judge | **15/15 fail** (old judge passed 11): every image fails `dotStippling` + `notWesternCartoon`; plates also `borderOrMargins`; poses `missing gold hoop earring` | 4/10 pass (sheet-11, pose-talk-22, both plates) |
+| Frame detector on river plates | 2/2 framed (inset 27–39 px) | **0/2 framed — full-bleed** |
+| Look (my review) | clean Western storybook | folk treatment: thick black outlines, flat pigment, dotted textiles, turban/jewellery held |
+
+- **Plates: fixed.** Both full-bleed, ornamental foliage, stippled sky and ground, swirl cloud, no figures. Side effect: swatch tiles leak in as objects (a lotus floating in the sky, a swirl cloud on the riverbank); the water is grey-blue rather than the swatch's indigo. Acceptable for M2, with the plate retried on judge failure.
+- **Style on characters: much closer** to the refs; stippling still sparser than the refs (the judge flags `dotStippling` on 4/6 poses, correctly).
+- **Sheet: NOT solved.** Both sheets are near-copies of the identity crop: same crouch (the prompt asked for standing three-quarter), the hard rectangular edge of my erase box, a tree-trunk fragment and a plant. Klein treats image 1 as an image to edit, not as an identity reference. **Poses inherit it:** talk-22 and both scared poses are the same crouch; only talk-21 and run-21/22 actually re-pose. Costume holds well across all of them (turban, red dotted tunic, dhoti circles, pearls), but the tail is invented differently each time because the sheet has none.
+- **Judge blind spots:** it passed sheet-11 and pose-talk-22 (1.0) despite the wrong pose and the cut-out artefacts. It has no check for "pose matches request", "near-copy of a ref" or "cut-out artefacts". Its costume check is not fully stable (S1 pose-4b-from9b-talk: the dhoti→briefs swap was caught on one run, missed on the re-run). Style checks are reliable: they separated S1 from S1b correctly.
+
+**Decision (DRAFT — awaiting Rushit):**
+- **Images: Klein 4B only.** 9B stays disabled.
+- **Plates: 4B + swatch + STYLE_CORE + full-bleed wording + frame detector** (detected frame → retry, else trim by insets).
+- **Sheets: do not pass a raw crop as image 1.** Options before M2: (a) text + swatch only (no identity ref), with the costume tokens; (b) identity ref passed as image 2 behind the swatch, with a clean hand-made cut-out including the tail; (c) the manual path (ChatGPT/upload) for the first sheet per character, then 4B poses from it. Needs one more small run (~500 n) to pick.
+- **Judge: add `poseMatchesIntent` and `artefacts` (hard edges, leftover background, copied reference) checks** before M2 relies on it for auto-retry; keep human approval at the gates regardless.
+
+### Subtitles and Gujarati text (S1b follow-up)
+- **Subtitle style: semi-opaque dark box** — ASS `BorderStyle=3`, box `&H60101010` (≈ 62 % opaque near-black) via OutlineColour and BackColour, `Outline=14` (box padding), `Shadow=0`, bold Noto Sans Gujarati 64 px at 1080p. Re-rendered `storage/spikes/s3/subtitle-test.png`; conjuncts still correct.
+- Reminder: **Pillow has no RAQM → never draw Gujarati with Pillow.** The thumbnail title is rendered with ASS/FFmpeg (one frame from the hero image + an ASS title event), like the subtitles and title cards.
+
 ### S2 — Gemini TTS (3 requests, 0 × 429)
 Narrator/Sulafat 10.2 s, Jackal/Puck 5.7 s, Crocodile/Algenib 8.0 s (`storage/spikes/s2/`). Latency ~5.6 s per request; the 18–20 s gaps were our own 3 RPM throttle. Peaks −1 to −4 dBFS, so per-line normalisation is needed (planned in M3). Listening check pending (Rushit).
 ⚠ **RPD = 10 is a blocker for M3:** a 3-min video has ~40–70 lines, i.e. 4–7 days of quota at one line per request. Options to decide before M3:

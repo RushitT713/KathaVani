@@ -28,7 +28,18 @@ test('render fills placeholders, joins arrays and throws on missing vars', () =>
 })
 
 test('prompt templates load and render', () => {
-  const out = renderPrompt('image-character-sheet', { STYLE_BLOCK: 'S', AVOID: 'A', character: { visualDescription: 'a jackal' } })
-  assert.match(out, /^S\nCharacter reference painting of a jackal\./)
+  const vars = { STYLE_CORE: 'S', STYLE_CHARACTER: 'C', IDENTITY_NOTE: '', SWATCH_NOTE: 'W', AVOID: 'A', costumeList: 'x, y', character: { visualDescription: 'a jackal' } }
+  const out = renderPrompt('image-character-sheet', vars)
+  assert.match(out, /^S\nC\nCharacter reference painting of a jackal\./)
+  assert.match(out, /Wearing ALL of: x, y\./)
   assert.match(out, /A$/)
+})
+
+test('plate prompts never mention a panel or frame', () => {
+  const vars = { STYLE_CORE: 'S', SWATCH_NOTE: 'W', AVOID: renderPrompt('avoid-plate'), location: { description: 'a river' }, variant: { timeOfDay: 'dusk' } }
+  for (const name of ['image-style-plate', 'image-location-plate']) {
+    const out = renderPrompt(name, vars)
+    assert.doesNotMatch(out, /panel|frame/i, name)
+    assert.match(out, /full-bleed/)
+  }
 })

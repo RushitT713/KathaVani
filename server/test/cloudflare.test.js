@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
-import { estimateNeurons, prepareRef, classifyCfError } from '../src/providers/cloudflare.js'
+import { estimateNeurons, prepareRef, classifyCfError, assertModelAllowed } from '../src/providers/cloudflare.js'
+import { checklistFailures, checklistPasses } from '../src/lib/schemas/judge.js'
 
 const M4 = '@cf/black-forest-labs/flux-2-klein-4b'
 const M9 = '@cf/black-forest-labs/flux-2-klein-9b'
@@ -33,6 +34,25 @@ test('prepareRef fits references inside 512×512', async () => {
   const small = await sharp({ create: { width: 300, height: 200, channels: 3, background: '#3c3' } }).png().toBuffer()
   const s = await prepareRef(small)
   assert.deepEqual([s.width, s.height], [300, 200])
+})
+
+test('Klein 9B is refused unless explicitly enabled', () => {
+  assert.throws(() => assertModelAllowed(M9, false), (e) => e.code === 'bad_request')
+  assert.doesNotThrow(() => assertModelAllowed(M9, true))
+  assert.doesNotThrow(() => assertModelAllowed(M4, false))
+})
+
+test('checklist judge: pass computed in code, missing costume items fail', () => {
+  const c = (value) => ({ evidence: '', value })
+  const j = {
+    dotStippling: c(true), thickBlackOutlines: c(true), flatPigment: c(true), notWesternCartoon: c(true),
+    borderOrMargins: c(false), textPresent: c(false), extraSubjects: c(false),
+    backgroundClean: c(true), facingRight: c(true), sameCharacter: c(null),
+    costume: [{ item: 'gold hoop earring', evidence: '', present: true }], reason: '',
+  }
+  assert.ok(checklistPasses(j, ['gold hoop earring']))
+  assert.deepEqual(checklistFailures(j, ['gold hoop earring', 'red tunic']), ['costume:red tunic'])
+  assert.deepEqual(checklistFailures({ ...j, dotStippling: c(false), borderOrMargins: c(true) }), ['dotStippling', 'borderOrMargins'])
 })
 
 test('classifyCfError detects daily neuron exhaustion', () => {

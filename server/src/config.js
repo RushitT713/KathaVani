@@ -29,6 +29,7 @@ const EnvSchema = z.object({
   CF_API_TOKEN: opt,
   CF_IMAGE_MODEL: z.string().default('@cf/black-forest-labs/flux-2-klein-4b'),
   CF_IMAGE_MODEL_HQ: z.string().default('@cf/black-forest-labs/flux-2-klein-9b'),
+  CF_IMAGE_HQ_ENABLED: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'), // 9B: 15× cost, drifted more in S1
   CF_DAILY_NEURON_BUDGET: int(10000),
 
   SARVAM_API_KEY: opt,

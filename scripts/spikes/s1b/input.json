@@ -1,0 +1,46 @@
+{
+  "budgetNeurons": 3000,
+  "swatch": {
+    "cell": 512,
+    "crops": [
+      { "name": "banyan foliage", "ref": "The Jackal and Crocodile’s Riverside Tale.png", "box": [40, 80, 360, 400] },
+      { "name": "river water", "ref": "The Jackal and Crocodile’s Riverside Tale.png", "box": [1472, 600, 1672, 800] },
+      { "name": "sky + clouds", "ref": "Barbarika Overlooking the Epic Battlefield.png", "box": [720, 80, 1000, 360] },
+      { "name": "textile", "ref": "Mystical Bowls in the Desert Ashram.png", "box": [520, 700, 900, 850] }
+    ]
+  },
+  "identity": {
+    "ref": "The Jackal and Crocodile’s Riverside Tale.png",
+    "box": [195, 185, 815, 775],
+    "alphaMin": 64,
+    "seed": [450, 450],
+    "erase": [[700, 640, 815, 775]],
+    "background": "#F4E8CD"
+  },
+  "character": {
+    "key": "jackal",
+    "visualDescription": "a slender Indian jackal sitting or standing upright like a person, with tawny-brown fur, a cream muzzle and chest, tall pointed ears, a long narrow snout with a black nose and a large almond eye with heavy black liner; he wears a saffron-orange turban with a blue feather plume and a round red-and-white jewel brooch, a short-sleeved red tunic covered in white dots with yellow-and-blue striped hem and cuffs, a cream dhoti with red concentric-circle motifs and a blue-and-red striped border, a two-strand pearl necklace with red beads, a large gold hoop earring and white bead bracelets on both wrists; his bushy tail is black on top and cream underneath",
+    "costumeTokens": [
+      "tawny-brown fur with cream muzzle and chest",
+      "bushy tail, black upper side, cream underside",
+      "saffron-orange turban with a blue feather plume and a round red-and-white jewel brooch",
+      "short-sleeved red tunic covered in white dots, with yellow-and-blue striped hem and cuffs",
+      "cream dhoti with red concentric-circle motifs and a blue-and-red striped border",
+      "two-strand pearl necklace with red beads",
+      "large gold hoop earring",
+      "white bead bracelets on both wrists"
+    ]
+  },
+  "poses": [
+    { "name": "talk", "description": "standing upright on his hind legs, mouth open mid-sentence, one front paw raised and gesturing", "expression": "sly and confident" },
+    { "name": "scared", "description": "crouching low with ears flattened back, tail tucked, front paws raised defensively", "expression": "wide-eyed fear" },
+    { "name": "run", "description": "running at full stretch on all four legs, legs extended, tail streaming behind", "expression": "panicked determination" }
+  ],
+  "location": {
+    "key": "river",
+    "description": "a wide calm river with a muddy bank, a large banyan tree with hanging aerial roots on the left bank, reeds and lotus flowers at the water's edge, distant low hills",
+    "timeOfDay": "golden late afternoon"
+  },
+  "seeds": { "sheet": [11, 12], "pose": [21, 22], "plate": [31, 32] },
+  "sizes": { "sheet": [1024, 1024], "plate": [1536, 864] }
+}

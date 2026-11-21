@@ -1,0 +1,1 @@
+Folk-painting faces: a large almond eye with heavy black liner, a strong profile, expressive mouth. Ornamental jewellery: pearl strings, bead necklaces, gold hoops, bangles. Clothing carries textile patterns: white dots, concentric circles, striped borders.

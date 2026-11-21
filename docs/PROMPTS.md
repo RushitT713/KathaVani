@@ -8,15 +8,24 @@ Model IDs are env-configurable. Claude Code must check the current Gemini API do
 
 ## 1. Style preset — "Ornamental Folk" (seed into `StylePreset`)
 
+Split in S1b (the single STYLE_BLOCK invited figures into backgrounds and read as a Western cartoon). Templates: `style-core.md`, `style-character.md`, `avoid.md`, `avoid-plate.md`, `swatch-note.md`, `identity-note.md`.
 ```
-STYLE_BLOCK:
-Indian folk art illustration in the style of animated Pattachitra-Kalamkari fusion. Bold black outlines on all characters and objects. Flat color fills with no gradients on characters. Warm earthy palette: terracotta red, ochre gold, indigo blue, forest green, cream white. Exaggerated expressive faces with large almond eyes and prominent noses. Ornamental jewelry and textile patterns on clothing (dots, concentric circles, scallops). Decorative stylized trees and foliage with layered flat depth. Hand-painted Indian folk art aesthetic with subtle canvas/parchment texture.
+STYLE_CORE (every image; the ONLY style text for plates and style images):
+Indian folk painting with a Pattachitra-Kalamkari treatment, mineral pigment on handmade paper. Thick black outlines around every shape. Flat, saturated pigment fills: no soft shading, no gradients, no airbrush, no lighting effects. Palette: terracotta red, ochre gold, indigo blue, leaf green, cream. Dense white and yellow dot stippling covers every surface: foliage, tree bark, water, ground, sky and cloth. Thick ornamental fills: swirl clouds, scalloped and veined leaves, white wavy water lines, patterned ground. Visible paper grain. Not a Western cartoon, not cel-shaded, not a children's-book vector illustration.
 
-AVOID (appended as plain instructions; Klein has no negative prompt):
+STYLE_CHARACTER (sheets, poses, interactions only):
+Folk-painting faces: a large almond eye with heavy black liner, a strong profile, expressive mouth. Ornamental jewellery: pearl strings, bead necklaces, gold hoops, bangles. Clothing carries textile patterns: white dots, concentric circles, striped borders.
+
+AVOID (characters; Klein has no negative prompt):
 No border, no frame, no decorative edge, no text, no letters, no watermark, no signature. No photorealism, no 3D render, no gradients on characters, no anime style.
+
+AVOID_PLATE (plates/style images — never says "frame" or "panel"):
+No margins, no border band, no blank edges, no text, no letters, no watermark, no signature. No photorealism, no 3D render.
 ```
 
-The style reference image (`style-plate.png`) is always passed with the instruction: *"Use image N only as a reference for painting style, line work, palette and texture. Do not copy its objects, layout or composition."*
+**Style reference = `assets/style/style-swatch.png`**: a 2×2 grid of character-free crops from `assets/style/refs` (banyan foliage, river water, sky + swirl clouds, textile; boxes in `scripts/spikes/s1b/input.json`). It replaces the generated style plate. Passed with SWATCH_NOTE: *"Image N is a swatch of painting texture only (four tiles). Copy its dot stippling, outline weight and flat pigment; do not copy its tiles, layout or objects."*
+
+**Identity reference (optional, sheets only):** a cut-out of an existing character on flat cream, passed with IDENTITY_NOTE. ⚠ S1b: Klein copies it almost verbatim (pose, cut-out edges); see DECISIONS before relying on it.
 
 ---
 
@@ -24,48 +33,57 @@ The style reference image (`style-plate.png`) is always passed with the instruct
 
 Reference images are passed in a fixed order, and the prompt names them explicitly.
 
-### 2.1 Style plate (one-time, Settings)
+### 2.1 Style plate (optional; superseded by the swatch) (refs: [swatch])
 ```
-{{STYLE_BLOCK}}
-A decorative landscape panel: a riverbank with a banyan tree, stylized clouds and a sun, distant village huts. No people, no animals, no characters. {{AVOID}}
+{{STYLE_CORE}}
+A full-bleed landscape painting that fills the canvas edge to edge; the scene continues past all four edges. A riverbank with a banyan tree, swirl clouds and a sun, distant village huts. No people, no animals, no characters.
+{{SWATCH_NOTE}}
+{{AVOID}}          (filled with AVOID_PLATE)
 ```
 
-### 2.2 Character sheet (refs: [style-plate])
+### 2.2 Character sheet (refs: [identity?, swatch])
 ```
-{{STYLE_BLOCK}}
+{{STYLE_CORE}}
+{{STYLE_CHARACTER}}
 Character reference painting of {{character.visualDescription}}.
-Exactly one character. Full body, standing, three-quarter view facing right, centered, occupying 80% of the image height.
+{{IDENTITY_NOTE}}            (empty when there is no identity ref)
+Wearing ALL of: {{costumeTokens joined with "; "}}. No garment may be removed, shortened or recoloured.
+Exactly one character. Full body, standing upright, three-quarter view facing right, centered, occupying 80% of the image height.
 Plain flat cream background (#F4E8CD), no scenery, no ground, no shadow, no other figures or animals.
-Image 1 is a reference for painting style only; do not copy its objects or composition.
+{{SWATCH_NOTE}}
 {{AVOID}}
 ```
+`costumeTokens` must list every garment, accessory and fur/skin feature with its colour (S1b).
 Size: 1024×1024 (4B) or the 9B default when "hero quality" is selected.
 
-### 2.3 Pose (refs: [character sheet, style-plate])
+### 2.3 Pose (refs: [character sheet, swatch])
 ```
-{{STYLE_BLOCK}}
-The same character as in image 1: identical face, species, costume, colors, patterns and jewelry ({{character.costumeTokens | join}}).
+{{STYLE_CORE}}
+{{STYLE_CHARACTER}}
+The same character as in image 1: identical face, species, costume, colours, patterns and jewellery.
+Wearing ALL of: {{costumeTokens joined with "; "}}. No garment may be removed, shortened or recoloured.
 Pose: {{pose.description}}. Expression: {{pose.expression}}.
 Facing right. Exactly one character, full body, centered, plain flat cream background (#F4E8CD), no scenery, no shadow, no other figures.
-Image 2 is a reference for painting style only.
+{{SWATCH_NOTE}}
 {{AVOID}}
 ```
 Standard pose vocabulary (the shot planner may only use these, plus `action:<short phrase>`):
 `neutral` · `talk` (mouth open, one hand gesturing) · `listen` · `happy` · `laugh` · `sad` · `scared` · `angry` · `thinking` · `walk` · `run` · `sit` · `swim` (aquatic) · `action:<x>`.
 
-### 2.4 Location plate (refs: [style-plate])
+### 2.4 Location plate (refs: [swatch])
 ```
-{{STYLE_BLOCK}}
-Wide cinematic background painting: {{location.description}}, {{variant.timeOfDay}}.
-No people, no animals, no characters. Layered depth: decorative foreground foliage at the edges, a clear open midground in the lower third (where characters will stand), detailed background.
-Image 1 is a reference for painting style only; do not copy its objects or composition.
-{{AVOID}}
+{{STYLE_CORE}}
+A full-bleed wide background painting that fills the canvas edge to edge; the scene continues past all four edges: {{location.description}}, {{variant.timeOfDay}}.
+No people, no animals, no characters. Layered depth: ornamental foreground foliage at the sides, a clear open midground in the lower third (where characters will stand), a detailed background.
+{{SWATCH_NOTE}}
+{{AVOID}}          (filled with AVOID_PLATE)
 ```
-Size: 16:9, generated ~15% larger than the 1920×902 content area (e.g. 1536×864, then upscaled).
+Size: 16:9, generated ~15% larger than the 1920×902 content area (e.g. 1536×864, then upscaled). Every plate goes through the frame detector (`worker/kv_worker/media/frame_detect.py`); a detected frame → retry, or trim by the reported insets.
 
 ### 2.5 Interaction keyframe (refs: [sheet A, sheet B, plate])
 ```
-{{STYLE_BLOCK}}
+{{STYLE_CORE}}
+{{STYLE_CHARACTER}}
 Image 1 is {{A.name}}: {{A.visualDescription}}. Image 2 is {{B.name}}: {{B.visualDescription}}. Image 3 is the location.
 Paint one scene in the location from image 3: {{interaction.description}}.
 Keep each character exactly as in their reference: same costume, colors and jewelry. Do not mix their features. Exactly these two characters, no others.
@@ -178,14 +196,19 @@ Output handling: PCM/WAV → trim leading/trailing silence (−48 dB) → per-li
 
 ---
 
-## 6. Image judge (Gemini vision)
-Input: the generated image + reference(s) + the intent text. Output:
+## 6. Image judge (Gemini vision) — checklist (S1b)
+The 0–5 score judge passed off-style S1 images 5/5 and was replaced. Template `judge-checklist.md`, schema `JudgeChecklistSchema` (`server/src/lib/schemas/judge.js`), temperature 0.
+Images, in order: 1) candidate, 2) style swatch, 3) approved character sheet (poses only).
+Output — each check is `{ evidence, value }`, evidence first:
 ```
-{ characterMatch: 0-5 | null, extraneousSubjects: boolean, styleMatch: 0-5,
-  borderOrText: boolean, anatomyIssues: string[], backgroundClean: boolean | null,
-  verdict: "pass" | "retry", reason }
+{ dotStippling, thickBlackOutlines, flatPigment, notWesternCartoon,      // style: must be true
+  borderOrMargins, textPresent, extraSubjects,                           // faults: must be false
+  backgroundClean | null, facingRight | null, sameCharacter | null,      // characters only
+  costume: [{ item, evidence, present }],                                // one per costume token
+  reason }
 ```
-Pass rule: `styleMatch ≥ 4 && !extraneousSubjects && !borderOrText && (characterMatch ?? 5) ≥ 4 && (backgroundClean ?? true)`. Max 2 automatic retries (new seed); keep the highest-scoring attempt.
+Pass is computed in code (`checklistFailures`), never taken from the model: all style checks true, no faults, no `false` among the character checks, every costume token present. `checklistScore` ranks seeds. Max 2 automatic retries (new seed); keep the highest-scoring attempt.
+⚠ Known blind spots (S1b): it does not check that the **pose matches the request**, and it does not notice a near-copy of the identity ref or **cut-out artefacts**. Add `poseMatchesIntent` and `artefacts` checks before M2 relies on it.
 
 ---
 
