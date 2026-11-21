@@ -19,18 +19,20 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 - [x] `server/.env.example`, `worker/.env.example` (see repo root `.env.example`)
 
 ### Spikes (write small scripts in `scripts/spikes/`; keep their outputs in `storage/spikes/`)
-- [ ] **S1 Klein style + consistency ⚠** — via `server/src/providers/cloudflare.js`:
+- [x] **S1 Klein style + consistency ⚠** — via `server/src/providers/cloudflare.js`:
   1. Generate `style-plate` (no characters).
   2. Jackal character sheet (4B and 9B) with the style plate as ref.
   3. 3 poses from the sheet (talk, scared, run).
   4. 1 river plate.
   Record neurons used, time and judge scores. Save a side-by-side contact sheet.
   **Decision:** Klein 4B / 9B / manual for sheets; same for poses and plates. Write the decision into `docs/DECISIONS.md`.
-- [ ] **S1b Style fidelity retest ⚠ (blocks M2; M1 can proceed)** — `scripts/spikes/s1b/`, 4B only, ≤ 3,000 neurons: style swatch from the refs; STYLE_CORE / STYLE_CHARACTER split; jackal identity ref + sheet + talk/scared/run with full costume tokens; 2 full-bleed river plates + frame detector; checklist judge (re-judge S1: should fail most); S1 vs S1b contact sheet; DECISIONS + PROMPTS updated. Subtitle box style. *Run done (1,243 n): plates fixed; sheet copies the identity crop → sheet approach to be decided (DECISIONS S1b). Tick after Rushit reviews.*
+- [x] **S1b Style fidelity retest ⚠** — `scripts/spikes/s1b/`, 4B only, ≤ 3,000 neurons: style swatch from the refs; STYLE_CORE / STYLE_CHARACTER split; jackal identity ref + sheet + talk/scared/run with full costume tokens; 2 full-bleed river plates + frame detector; checklist judge (re-judge S1: should fail most); S1 vs S1b contact sheet; DECISIONS + PROMPTS updated. Subtitle box style. *Done (1,243 n): plates fixed; sheet copies the identity crop. Reviewed by Rushit 2026-11-21.*
+- [ ] **Style shootout ⚠ (blocks M2 image generation; M1 can proceed)** — the Ornamental Folk style is retired for automation (DECISIONS "M0 accepted"). Pick a new house style before M2.
 - [x] **S2 Gemini TTS** — narrator + 2 characters, 1 line each, using the env model ID. Note the free-tier limits hit (RPM/RPD) in `DECISIONS.md`.
 - [x] **S3 Gujarati render test ⚠** — FFmpeg ASS burn-in of the test line `ક્ષમા, જ્ઞાન, શ્રદ્ધા, બુદ્ધિ, કાર્ય — શિયાળભાઈ!` with Noto Sans Gujarati over a plate; check the conjuncts visually. Also `rembg` on one pose (check outlines and jewellery survive).
 
 **Accept M0:** `npm run dev` starts all three processes; `/api/health` is green; a dummy job round-trips through both runners; S1–S3 outputs exist and `DECISIONS.md` is written.
+**✅ M0 accepted 2026-11-21 (Rushit).** Checked that day: smoke passed (health + node/py dummy jobs), server tests 30/30, worker tests 13/13. Open follow-up: the style shootout above.
 
 ---
 

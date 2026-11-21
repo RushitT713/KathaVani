@@ -89,6 +89,13 @@ Contact sheet: `storage/spikes/s1b/contact-sheet.png` (S1 left, S1b right). Scri
 - **Sheets: do not pass a raw crop as image 1.** Options before M2: (a) text + swatch only (no identity ref), with the costume tokens; (b) identity ref passed as image 2 behind the swatch, with a clean hand-made cut-out including the tail; (c) the manual path (ChatGPT/upload) for the first sheet per character, then 4B poses from it. Needs one more small run (~500 n) to pick.
 - **Judge: add `poseMatchesIntent` and `artefacts` (hard edges, leftover background, copied reference) checks** before M2 relies on it for auto-retry; keep human approval at the gates regardless.
 
+### M0 accepted — 2026-11-21 (Rushit)
+- S1 and S1b are done. M0 is accepted: smoke passed, server tests 30/30, worker tests 13/13.
+- **The Ornamental Folk style is retired for automated generation.** Klein 4B can't hold it on characters: the dots stay sparse, and the sheet copies the identity ref. The S1b "Decision (DRAFT)" above is closed and not adopted for M2.
+- **A new house style is pending a style shootout** before M2 image generation. M1 (source + screenplay) has no image work and is not blocked.
+- Kept from S1b, whatever style wins: Klein 4B only (9B disabled); every plate goes through the frame detector; the checklist judge (pose and artefact checks still to add); the core/character style split; and style references that contain no characters.
+- PROMPTS §1 still describes Ornamental Folk until the shootout replaces it. It is not the automation style any more.
+
 ### Subtitles and Gujarati text (S1b follow-up)
 - **Subtitle style: semi-opaque dark box** — ASS `BorderStyle=3`, box `&H60101010` (≈ 62 % opaque near-black) via OutlineColour and BackColour, `Outline=14` (box padding), `Shadow=0`, bold Noto Sans Gujarati 64 px at 1080p. Re-rendered `storage/spikes/s3/subtitle-test.png`; conjuncts still correct.
 - Reminder: **Pillow has no RAQM → never draw Gujarati with Pillow.** The thumbnail title is rendered with ASS/FFmpeg (one frame from the hero image + an ASS title event), like the subtitles and title cards.
