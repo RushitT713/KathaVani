@@ -298,3 +298,11 @@ castRouter.post('/projects/:id/characters/:key/audition', async (req, res) => {
   const job = await enqueueAudition(project._id, req.params.key)
   res.status(202).json({ jobId: job._id })
 })
+
+// ── Review ───────────────────────────────────────────────────────────────────
+/** Contact sheet of every approved Cast & World asset (worker): review/m2-contact-sheet.png + A/B flip GIFs. */
+castRouter.post('/projects/:id/review/contact-sheet', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const job = await queue.enqueue({ type: 'media.contact_sheet', runner: 'py', projectId: project._id, payload: { projectId: String(project._id) }, maxAttempts: 1 })
+  res.status(202).json({ jobId: job._id })
+})

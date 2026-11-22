@@ -165,3 +165,102 @@ def media_plate(payload: dict, ctx) -> dict:
         }},
     )
     return {"location": key, "groundLine": info["groundLine"], "frame": frame["reason"], "ms": _ms(t0)}
+
+
+# ── Review contact sheet ────────────────────────────────────────────────────────────────────────────────────────────
+def _caption(asset: dict | None) -> str:
+    if not asset:
+        return "-"
+    if asset.get("origin") == "uploaded":
+        return "uploaded"
+    j = asset.get("judge") or {}
+    parts = [f"seed {asset.get('seed')}", f"{asset.get('neurons') or 0:g} n"]
+    if j.get("verdict"):
+        parts.append(f"judge {j['verdict']}")
+    return " · ".join(parts)
+
+
+def media_contact_sheet(payload: dict, ctx) -> dict:
+    """Every APPROVED Cast & World asset of a project → review/m2-contact-sheet.png + review/flips/<char>-<pose>.gif."""
+    from ..media.contact_sheet import build_sheet, fit, flip_gif, TILE, PLATE_W
+    from ..store import abs_path, project_dir
+
+    db, storage = _db(ctx), ctx.config.storage_dir
+    pid = ObjectId(payload["projectId"])
+    project = db["projects"].find_one({"_id": pid}) or {}
+    review = project_dir(storage, pid, "review")
+    flips_dir = project_dir(storage, pid, "review", "flips")
+
+    def load(aid):
+        if not aid:
+            return None, None
+        a, img = load_asset_image(db, storage, aid)
+        return a, img
+
+    sections, gifs, count = [], [], 0
+    char_rows = []
+    for ch in db["characters"].find({"projectId": pid}).sort("createdAt", 1):
+        tiles = []
+        sheet = ch.get("sheet") or {}
+        if sheet.get("approved") and sheet.get("assetId"):
+            a, img = load(sheet["assetId"])
+            tiles.append((fit(img, TILE, TILE), f"sheet · {_caption(a)}"))
+            count += 1
+        poses = {p["name"]: p for p in ch.get("poses", []) if p.get("approved") and p.get("assetId")}
+        for name, p in poses.items():
+            a, img = load(p["assetId"])
+            tiles.append((fit(img, TILE, TILE), f"{name} · {_caption(a)}"))
+            if p.get("previewAssetId"):
+                _, prev = load(p["previewAssetId"])
+                tiles.append((fit(prev, TILE, TILE), f"{name} cut-out"))
+            count += 1
+            if name.endswith("_a") and f"{name[:-2]}_b" in poses and p.get("previewAssetId") and poses[f"{name[:-2]}_b"].get("previewAssetId"):
+                _, pa = load(p["previewAssetId"])
+                _, pb = load(poses[f"{name[:-2]}_b"]["previewAssetId"])
+                out = flip_gif(pa, pb, flips_dir / f"{ch['key']}-{name[:-2]}.gif", fps=6 if name.startswith("walk") else 8)
+                gifs.append(rel_storage(storage, out))
+        voice = ch.get("voice") or {}
+        char_rows.append({"label": f"{ch['key']}  ·  voice {voice.get('voiceName')} ({'approved' if voice.get('approved') else 'not approved'})  ·  {ch.get('heightKey')} = {ch.get('relHeight')}", "tiles": tiles})
+    sections.append({"heading": "Characters (approved sheet, frames and cut-outs)", "rows": char_rows})
+
+    prop_tiles = []
+    for pr in db["props"].find({"projectId": pid}).sort("createdAt", 1):
+        im = pr.get("image") or {}
+        if im.get("approved") and im.get("assetId"):
+            a, img = load(im["assetId"])
+            prop_tiles.append((fit(img, TILE, TILE), f"{pr['key']} · {_caption(a)}"))
+            if im.get("previewAssetId"):
+                _, prev = load(im["previewAssetId"])
+                prop_tiles.append((fit(prev, TILE, TILE), f"{pr['key']} cut-out"))
+            count += 1
+    sections.append({"heading": "Props", "rows": [{"label": "image + cut-out", "tiles": prop_tiles}]})
+
+    plate_rows = []
+    for loc in db["locations"].find({"projectId": pid}).sort("createdAt", 1):
+        pl = loc.get("plate") or {}
+        if not (pl.get("approved") and pl.get("assetId")):
+            continue
+        a, img = load(pl["assetId"])
+        h = int(PLATE_W * 3 / 8)
+        tiles = [(fit(img, PLATE_W, h), f"plate · {_caption(a)}")]
+        for mood in ("day", "drama", "night"):
+            mid = (pl.get("moodPreviews") or {}).get(mood)
+            if mid:
+                _, m = load(mid)
+                tiles.append((fit(m, PLATE_W, h), f"{mood} wall"))
+        gl = pl.get("groundLine") or {}
+        plate_rows.append({"label": f"{loc['key']}  ·  band {loc.get('band')}  ·  ground line {gl.get('frac')}", "tiles": tiles, "wide": True})
+        count += 1
+    sections.append({"heading": "Location plates (+ render-time mood walls)", "rows": plate_rows})
+
+    title = f"Kathavani M2 - approved Cast & World - {project.get('title', {}).get('en') or pid}"
+    sheet = build_sheet(sections, title, f"{count} approved slots · project {pid}")
+    out = review / "m2-contact-sheet.png"
+    sheet.save(out)
+    return {"sheet": rel_storage(storage, out), "approvedSlots": count, "flips": gifs, "size": list(sheet.size)}
+
+
+def rel_storage(storage, p) -> str:
+    from ..store import rel_path
+
+    return rel_path(storage, p)

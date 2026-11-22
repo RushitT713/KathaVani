@@ -106,3 +106,28 @@ def test_prop_ground_stroke_and_plate_split(jobs, tmp_path):
     night = db["assets"].find_one({"_id": loc["plate"]["moodPreviews"]["night"]})
     assert night["role"] == "plate-night"
     assert np.asarray(__import__("PIL.Image", fromlist=["Image"]).open(abs_path(tmp_path, night["path"]))).shape[2] == 3
+
+
+def test_contact_sheet_lists_only_approved_assets(jobs, tmp_path):
+    from kv_worker.tasks.cast import media_contact_sheet
+
+    db = jobs.database
+    pid = ObjectId()
+    db["projects"].insert_one({"_id": pid, "title": {"gu": "x", "en": "Test"}})
+    a = save_image_asset(db, tmp_path, pid, ["c"], "a.png", figure(wall()), role="talk_a")
+    b = save_image_asset(db, tmp_path, pid, ["c"], "b.png", figure(wall(seed=2)), role="talk_b")
+    cid = db["characters"].insert_one({"projectId": pid, "key": "jackal", "sheet": {"assetId": a, "approved": True}, "voice": {"voiceName": "Puck"}, "poses": [
+        {"name": "talk_a", "kind": "pair", "frame": "a", "assetId": a, "approved": True},
+        {"name": "talk_b", "kind": "pair", "frame": "b", "assetId": b, "approved": True},
+        {"name": "scared", "kind": "single", "frame": None, "assetId": b, "approved": False},
+    ]}).inserted_id
+    ctx = Ctx(jobs, tmp_path)
+    media_cutout({"characterId": str(cid)}, ctx)
+    pimg, _ = plate()
+    ps = save_image_asset(db, tmp_path, pid, ["plates"], "p.png", pimg, role="plate")
+    lid = db["locations"].insert_one({"projectId": pid, "key": "river", "band": "river", "plate": {"assetId": ps, "approved": True}}).inserted_id
+    media_plate({"locationId": str(lid)}, ctx)
+    r = media_contact_sheet({"projectId": str(pid)}, ctx)
+    assert r["approvedSlots"] == 4  # sheet, talk_a, talk_b, plate (scared is not approved)
+    assert r["flips"] == [f"projects/{pid}/review/flips/jackal-talk.gif"]
+    assert (tmp_path / "projects" / str(pid) / "review" / "m2-contact-sheet.png").exists()
