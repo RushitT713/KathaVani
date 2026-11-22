@@ -65,5 +65,5 @@ export function screenplayChecks(sp) {
   const lastHook = hook.lines.at(-1)?.text?.trim() ?? ''
   if (lastHook && !/[?!…]$/.test(lastHook)) warnings.push('The hook usually ends on tension or a question.')
 
-  return { wordCount: words, estSeconds: estSeconds(words), longLines, longestLine, hook, ending, errors, warnings }
+  return { wordCount: words, lineCount: lines.length, estSeconds: estSeconds(words), longLines, longestLine, hook, ending, errors, warnings }
 }

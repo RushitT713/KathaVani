@@ -73,10 +73,30 @@ export function checkerNotes(sp) {
   }
   if (!c.hook.ok) notes.push({ priority: 'high', issue: `The hook runs ~${c.hook.seconds} s (max 10 s).`, suggestion: 'Shorten the first beat to 1–2 lines that end on tension or a question.', source: 'checker' })
   if (!c.ending.ok) notes.push({ priority: 'high', issue: c.ending.reason, suggestion: 'End with a final beat of 1–2 narrator lines of reflection.', source: 'checker' })
+  for (const e of c.errors.filter((x) => /Unknown speaker|empty/.test(x))) {
+    notes.push({ priority: 'high', issue: e, suggestion: 'Use only speaker ids listed in `speakers`; remove empty lines.', source: 'checker' })
+  }
   return { notes, checks: c }
 }
 
-const measurements = (c) => `${c.wordCount} words (target ${wordRange}), est. ${c.estSeconds} s, hook ~${c.hook.seconds} s, ${c.longLines.length} line(s) over ${MAX_LINE_CHARS} characters${c.longLines.length ? ` (${c.longLines.map((l) => `${l.id}: ${l.length}`).join(', ')})` : ''}.`
+// Models can't count Gujarati words, but they follow line/beat counts. ~8–9 words per spoken line.
+const TARGET_WORDS = 450
+const WORDS_PER_LINE = 8.5
+export const lengthPlan = () =>
+  `Aim for about ${TARGET_WORDS} words (about ${Math.round(TARGET_WORDS / WORDS_PER_LINE)} lines of 8–10 words). Follow this beat plan exactly: ` +
+  'b1 hook = 2–3 lines only (at most 25 words in total); then 7 story beats of 6–8 lines each; then the final reflection beat = 1–2 narrator lines. ' +
+  'The source is a short summary: dramatise it. Turn each reported event into a scene of dialogue exchanges with natural reactions, and keep the narrator to brief bridges.'
+
+const MAX_FIX_PASSES = 2
+
+/** Checker measurements for the revision prompt, with an explicit word surplus/deficit in lines. */
+export function measurements(c) {
+  const longs = c.longLines.length ? ` (${c.longLines.map((l) => `${l.id}: ${l.length}`).join(', ')})` : ''
+  let delta = ''
+  if (c.wordCount < WORD_RANGE[0]) delta = ` TOO SHORT: add about ${TARGET_WORDS - c.wordCount} words (≈ ${Math.ceil((TARGET_WORDS - c.wordCount) / WORDS_PER_LINE)} more lines).`
+  if (c.wordCount > WORD_RANGE[1]) delta = ` TOO LONG: cut about ${c.wordCount - TARGET_WORDS} words (≈ ${Math.ceil((c.wordCount - TARGET_WORDS) / WORDS_PER_LINE)} fewer lines).`
+  return `${c.wordCount} words in ${c.lineCount} lines (target ${wordRange}), est. ${c.estSeconds} s, hook ~${c.hook.seconds} s, ${c.longLines.length} line(s) over ${MAX_LINE_CHARS} characters${longs}.${delta}`
+}
 
 export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) {
   const project = await loadProject(projectId)
@@ -90,7 +110,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   const draft = await generateJson({
     ...base,
     prompt: renderPrompt('text-screenplay-draft', {
-      targetSeconds, wordRange, maxChars: MAX_LINE_CHARS, emotions,
+      targetSeconds, wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(),
       treatment: json(treatment), characters: json(project.analysis.characters), summary: project.analysis.summary_en, source: project.source.text,
     }),
     schema: LlmScreenplaySchema,
@@ -108,22 +128,37 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
     temperature: 0.2,
   })
   const { notes: codeNotes, checks } = checkerNotes(draftSp)
+  await ctx.log(`draft: ${measurements(checks)}`)
   const notes = [...codeNotes, ...critique.data.notes.map((n) => ({ ...n, source: 'ai' }))].map((n) => ({ ...n, resolved: false }))
   await ctx.checkCancelled()
 
-  await ctx.progress(65, `revising (${notes.filter((n) => n.priority !== 'low').length} notes)`)
-  const revision = await generateJson({
+  const revise = (llmSp, reviseNotes, c) => generateJson({
     ...base,
     prompt: renderPrompt('text-revision', {
-      wordRange, maxChars: MAX_LINE_CHARS, emotions, measurements: measurements(checks),
-      notes: json(notes.filter((n) => n.priority !== 'low').map(({ resolved: _r, source: _s, ...n }) => n)),
-      screenplay: json(draft.data), source: project.source.text,
+      wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(), measurements: measurements(c),
+      notes: json(reviseNotes.filter((n) => n.priority !== 'low').map(({ resolved: _r, source: _s, ...n }) => n)),
+      screenplay: json(llmSp), source: project.source.text,
     }),
     schema: LlmScreenplaySchema,
     temperature: 0.5,
   })
-  const screenplay = fromLlmScreenplay(revision.data)
-  const after = screenplayChecks(screenplay)
+
+  // The one critique revision (FR-11) …
+  await ctx.progress(60, `revising (${notes.filter((n) => n.priority !== 'low').length} notes)`)
+  let revision = await revise(draft.data, notes, checks)
+  let screenplay = fromLlmScreenplay(revision.data)
+  let after = screenplayChecks(screenplay)
+  await ctx.log(`revision: ${measurements(after)}`)
+  // … then at most MAX_FIX_PASSES checker-only passes while code-checked hard rules still fail; keep the best.
+  for (let pass = 1; pass <= MAX_FIX_PASSES && after.errors.length; pass++) {
+    await ctx.checkCancelled()
+    await ctx.progress(60 + pass * 15, `fixing hard rules (pass ${pass})`)
+    const fix = await revise(revision.data, checkerNotes(screenplay).notes, after)
+    const fixedSp = fromLlmScreenplay(fix.data)
+    const fixed = screenplayChecks(fixedSp)
+    await ctx.log(`fix pass ${pass}: ${measurements(fixed)}`)
+    if (fixed.errors.length <= after.errors.length) [revision, screenplay, after] = [fix, fixedSp, fixed]
+  }
   const fresh = await loadProject(projectId)
   // A new screenplay replaces any approved one: structure changed → downstream stale, G2 revoked.
   const update = mergeUpdates(
