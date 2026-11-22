@@ -101,8 +101,15 @@ def mark_cancelled(jobs: Collection, job_id) -> dict | None:
 def requeue_stale(jobs: Collection, runner: str, stale_after: timedelta = STALE_AFTER) -> int:
     t = now()
     cutoff = t - stale_after
+    stale = {"runner": runner, "status": "running", "$or": [{"heartbeatAt": {"$lt": cutoff}}, {"heartbeatAt": None}]}
+    # A stale job whose cancel was requested is cancelled, not re-queued (mirrors server/src/jobs/queue.js).
+    jobs.update_many(
+        {**stale, "cancelRequested": True},
+        {"$set": {"status": "cancelled", "finishedAt": t, "claimedBy": None, "updatedAt": t},
+         "$push": {"log": _log("warn", "cancelled (runner stopped before it could stop the job)")}},
+    )
     res = jobs.update_many(
-        {"runner": runner, "status": "running", "$or": [{"heartbeatAt": {"$lt": cutoff}}, {"heartbeatAt": None}]},
+        stale,
         {"$set": {"status": "queued", "runAfter": t, "claimedBy": None, "updatedAt": t}, "$push": {"log": _log("warn", "re-queued after stale heartbeat")}},
     )
     return res.modified_count

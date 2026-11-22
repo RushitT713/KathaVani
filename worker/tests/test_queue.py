@@ -71,3 +71,10 @@ def test_requeue_stale_only_old_heartbeats_for_runner(jobs):
     assert jobs.find_one({"_id": stale})["status"] == "queued"
     assert jobs.find_one({"_id": fresh})["status"] == "running"
     assert jobs.find_one({"_id": other})["status"] == "running"
+
+
+def test_requeue_stale_cancels_cancel_requested_jobs(jobs):
+    old = queue.now() - timedelta(minutes=10)
+    make_job(jobs, status="running", heartbeatAt=old, cancelRequested=True)
+    assert queue.requeue_stale(jobs, "py") == 0
+    assert jobs.find_one({})["status"] == "cancelled"

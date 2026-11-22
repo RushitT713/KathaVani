@@ -104,12 +104,20 @@ export async function retry(jobId) {
   ).lean()
 }
 
-/** Re-queue `running` jobs whose heartbeat is older than `staleMs` (crashed runner). */
+/**
+ * Re-queue `running` jobs whose heartbeat is older than `staleMs` (crashed runner). A stale job whose cancel was
+ * requested is marked cancelled instead: re-queueing it would run the whole job again (seen after a restart).
+ */
 export async function requeueStale(runner, staleMs = STALE_AFTER_MS) {
   const cutoff = new Date(Date.now() - staleMs)
   const now = new Date()
+  const stale = { runner, status: 'running', $or: [{ heartbeatAt: { $lt: cutoff } }, { heartbeatAt: null }] }
+  await Job.updateMany(
+    { ...stale, cancelRequested: true },
+    { $set: { status: 'cancelled', finishedAt: now, claimedBy: null }, $push: { log: { at: now, level: 'warn', msg: 'cancelled (runner stopped before it could stop the job)' } } },
+  )
   const res = await Job.updateMany(
-    { runner, status: 'running', $or: [{ heartbeatAt: { $lt: cutoff } }, { heartbeatAt: null }] },
+    stale,
     { $set: { status: 'queued', runAfter: now, claimedBy: null }, $push: { log: { at: now, level: 'warn', msg: 're-queued after stale heartbeat' } } },
   )
   return res.modifiedCount

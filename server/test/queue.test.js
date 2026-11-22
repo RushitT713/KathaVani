@@ -107,3 +107,14 @@ test('complete stores the result', async () => {
   assert.deepEqual(done.result, { ok: 1 })
   assert.equal(done.progress, 100)
 })
+
+test('requeueStale cancels a stale job whose cancel was requested instead of re-running it', async () => {
+  const j = await queue.enqueue({ type: 'dev.echo', runner: 'node' })
+  await queue.claimNext('node', 'w1')
+  await queue.cancel(j._id) // running → cancelRequested
+  await Job.updateOne({ _id: j._id }, { $set: { heartbeatAt: new Date(Date.now() - 10 * 60_000) } })
+  assert.equal(await queue.requeueStale('node'), 0)
+  const after = await Job.findById(j._id).lean()
+  assert.equal(after.status, 'cancelled')
+  assert.equal(await queue.claimNext('node', 'w2'), null)
+})

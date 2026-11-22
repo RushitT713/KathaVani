@@ -53,7 +53,7 @@ const summary = (p) => ({
 
 /** Enqueue a project job unless the same one is already queued/running (double-click safe). */
 async function enqueueProjectJob(projectId, type, payload = {}) {
-  const active = await Job.findOne({ projectId, type, status: { $in: queue.ACTIVE_STATUSES } }).lean()
+  const active = await Job.findOne({ projectId, type, status: { $in: queue.ACTIVE_STATUSES }, cancelRequested: { $ne: true } }).lean()
   if (active) return active
   return queue.enqueue({ type, runner: 'node', projectId, payload: { projectId: String(projectId), ...payload }, maxAttempts: 3 })
 }
