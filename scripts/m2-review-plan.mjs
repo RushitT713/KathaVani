@@ -41,7 +41,8 @@ const BIRDS = { ambienceTag: 'river', ambients: ['river', 'birds', 'sun'] }
 
 const SHOTS = [
   // b1 cold open: the ambush grip on the leg (banyan root, drama)
-  shot('s1', 'b1', ['l1'], 'establishing', 'banyan_spot', 'wide', 'drama', [c('crocodile', 'bite', 'center-left', 'right'), c('jackal', 'idle', 'center', 'right', { pose: 'caught', z: 2 })], [p('banyan_tree', 'right')], { camera: { move: 'push-in', intensity: 1 }, ...RIVER, sfx: [{ tag: 'splash', atLineId: 'l1' }] }),
+  // caught = jackal `scared` with the crocodile in front (z) so its clamped jaws overlap the hind foot (review: no `caught` frame)
+  shot('s1', 'b1', ['l1'], 'establishing', 'banyan_spot', 'wide', 'drama', [c('crocodile', 'bite', 'center-left', 'right', { z: 2 }), c('jackal', 'tremble', 'center', 'right', { z: 1 })], [p('banyan_tree', 'right')], { camera: { move: 'push-in', intensity: 1 }, ...RIVER, sfx: [{ tag: 'splash', atLineId: 'l1' }] }),
   shot('s2', 'b1', ['l2'], 'dialogue', 'banyan_spot', 'close', 'drama', [c('crocodile', 'bite', 'center-left', 'right'), c('jackal', 'talk', 'center', 'right', { z: 2 })], [p('banyan_tree', 'right')], { transition: 'dip-black', ...RIVER }),
   // b2 flashback: the river crossing and the melon feast
   shot('s3', 'b2', ['l3'], 'establishing', 'river_bank', 'wide', 'day', [c('crocodile', 'idle', 'left', 'right'), c('jackal', 'idle', 'center-right', 'left')], [], { camera: { move: 'pan-right', intensity: 1 }, ...BIRDS }),
@@ -52,7 +53,8 @@ const SHOTS = [
   shot('s7', 'b2', [], 'establishing', 'melon_field', 'wide', 'day', [c('jackal', 'walk_in', 'left', 'right')], [p('watermelon_patch', 'center-right')], { camera: { move: 'pan-right', intensity: 1 }, ambienceTag: 'birds-day', ambients: ['birds', 'sun'], plannedSeconds: 3 }),
   shot('s8', 'b2', ['l8'], 'dialogue', 'melon_field', 'medium', 'day', [c('jackal', 'talk', 'center-left', 'right')], [p('watermelon_patch', 'right')], { ambienceTag: 'birds-day', ambients: ['sun'] }),
   // the melon feast
-  shot('s9', 'b2', ['l9'], 'dialogue', 'melon_field', 'medium', 'day', [c('jackal', 'idle', 'center', 'right', { pose: 'eat' })], [p('watermelon_patch', 'right')], { transition: 'dissolve', ambienceTag: 'birds-day', ambients: ['sun'] }),
+  // eat = jackal beside the patch with the laugh_a/b swap as chewing (review: no `eat` frame)
+  shot('s9', 'b2', ['l9'], 'dialogue', 'melon_field', 'medium', 'day', [c('jackal', 'laugh', 'center', 'right')], [p('watermelon_patch', 'center-right')], { transition: 'dissolve', ambienceTag: 'birds-day', ambients: ['sun'] }),
   // b3 the false promise of a bride
   shot('s10', 'b3', ['l10', 'l11'], 'dialogue', 'river_bank', 'medium', 'day', [c('crocodile', 'talk', 'left', 'right'), c('jackal', 'talk', 'right', 'left')], [], RIVER),
   shot('s11', 'b3', ['l12'], 'dialogue', 'river_bank', 'medium', 'day', [c('crocodile', 'idle', 'left', 'right'), c('jackal', 'laugh', 'right', 'left')], [], RIVER),
@@ -70,9 +72,9 @@ const SHOTS = [
   shot('s19', 'b5', ['l21'], 'dialogue', 'banyan_spot', 'wide', 'night', [c('crocodile', 'idle', 'left', 'right')], [p('banyan_tree', 'center-left')], RIVER),
   shot('s20', 'b5', ['l22'], 'dialogue', 'banyan_spot', 'wide', 'day', [c('crocodile', 'idle', 'left', 'right'), c('jackal', 'talk', 'right', 'left')], [p('banyan_tree', 'center-left')], BIRDS),
   // the ambush grip on the leg
-  shot('s21', 'b5', ['l23'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right'), c('jackal', 'idle', 'center-left', 'right', { pose: 'caught', z: 2 })], [p('banyan_tree', 'right')], { ...RIVER, sfx: [{ tag: 'splash', atLineId: 'l23' }] }),
-  shot('s22', 'b5', ['l24'], 'dialogue', 'banyan_spot', 'close', 'drama', [c('crocodile', 'bite', 'left', 'right'), c('jackal', 'idle', 'center-left', 'right', { pose: 'caught', z: 2 })], [p('banyan_tree', 'right')], RIVER),
-  shot('s23', 'b5', ['l25'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right'), c('jackal', 'talk', 'center-left', 'right', { z: 2 })], [p('banyan_tree', 'right')], RIVER),
+  shot('s21', 'b5', ['l23'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right', { z: 2 }), c('jackal', 'tremble', 'center-left', 'right', { z: 1 })], [p('banyan_tree', 'right')], { ...RIVER, sfx: [{ tag: 'splash', atLineId: 'l23' }] }),
+  shot('s22', 'b5', ['l24'], 'dialogue', 'banyan_spot', 'close', 'drama', [c('crocodile', 'bite', 'left', 'right', { z: 2 }), c('jackal', 'tremble', 'center-left', 'right', { z: 1 })], [p('banyan_tree', 'right')], RIVER),
+  shot('s23', 'b5', ['l25'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right', { z: 2 }), c('jackal', 'talk', 'center-left', 'right', { z: 1 })], [p('banyan_tree', 'right')], RIVER),
   // b6 the root trick
   shot('s24', 'b6', ['l26', 'l27'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right'), c('jackal', 'talk', 'center-left', 'right', { z: 2 })], [p('banyan_tree', 'right')], RIVER),
   shot('s25', 'b6', ['l28'], 'dialogue', 'banyan_spot', 'medium', 'drama', [c('crocodile', 'bite', 'left', 'right'), c('jackal', 'talk', 'center-left', 'right', { z: 2 })], [p('banyan_tree', 'right')], RIVER),
