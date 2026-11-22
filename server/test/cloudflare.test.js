@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { estimateNeurons, prepareRef, classifyCfError, assertModelAllowed } from '../src/providers/cloudflare.js'
-import { checklistFailures, checklistPasses } from '../src/lib/schemas/judge.js'
+import { checklistFailures, checklistPasses } from '../src/lib/schemas/judgeOrnamental.js'
 
 const M4 = '@cf/black-forest-labs/flux-2-klein-4b'
 const M9 = '@cf/black-forest-labs/flux-2-klein-9b'

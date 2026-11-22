@@ -16,7 +16,7 @@ export async function claimNext(runner, workerId) {
   return Job.findOneAndUpdate(
     { runner, status: 'queued', runAfter: { $lte: now } },
     {
-      $set: { status: 'running', startedAt: now, heartbeatAt: now, claimedBy: workerId, error: null },
+      $set: { status: 'running', startedAt: now, heartbeatAt: now, claimedBy: workerId, error: null, pausedUntil: null },
       $inc: { attempts: 1 },
       $push: { log: { at: now, level: 'info', msg: `claimed by ${workerId}` } },
     },
@@ -66,6 +66,23 @@ export async function fail(jobId, error, { retryable = true, retryAfterMs } = {}
   return Job.findOneAndUpdate(
     { _id: jobId, status: 'running' },
     { $set: set, $push: { log: { at: now, level: 'error', msg: `${canRetry ? 'retrying' : 'failed'}: ${err.message}` } } },
+    { new: true },
+  ).lean()
+}
+
+/**
+ * Pause a running job until `runAfter` without spending an attempt (daily budget used up, provider quota reset).
+ * The job keeps its place: it is re-queued with the same payload and runs again after the reset.
+ */
+export async function defer(jobId, runAfter, { code = 'paused', message = 'paused', hint } = {}) {
+  const now = new Date()
+  return Job.findOneAndUpdate(
+    { _id: jobId, status: 'running' },
+    {
+      $set: { status: 'queued', runAfter, claimedBy: null, error: { code, message, hint }, pausedUntil: runAfter },
+      $inc: { attempts: -1 },
+      $push: { log: { at: now, level: 'warn', msg: `${message} — resumes ${runAfter.toISOString()}` } },
+    },
     { new: true },
   ).lean()
 }

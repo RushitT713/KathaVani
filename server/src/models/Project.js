@@ -47,6 +47,8 @@ const projectSchema = new mongoose.Schema(
       ...Object.fromEntries(STALE_KEYS.map((k) => [k, { type: Boolean, default: false }])),
       lines: { type: [String], default: [] },
     },
+    heights: { type: Mixed, default: {} }, // height-table overrides edited at G3 (render-time only)
+    shotplan: { type: Mixed, default: null }, // { planId, model, at, checks: {errors, warnings, fixes} }
     provenance: { type: Mixed, default: {} },
   },
   { timestamps: true, minimize: false },

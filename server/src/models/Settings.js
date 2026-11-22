@@ -10,6 +10,11 @@ const settingsSchema = new mongoose.Schema(
       provider: { type: String, default: 'gemini' },
       voiceName: { type: String, default: 'Sulafat' },
       style: { type: String, default: 'Warm, intimate family storyteller. Measured pace, clear pronunciation, a hint of suspense. Never an advertising delivery.' },
+      pace: { type: String, enum: ['slow', 'normal', 'fast'], default: 'normal' },
+      auditionPath: { type: String, default: null }, // relative to storage/
+      auditionHash: { type: String, default: null },
+      auditionText: { type: String, default: null },
+      approved: { type: Boolean, default: false },
     },
     stylePresetId: { type: mongoose.Schema.Types.ObjectId, ref: 'StylePreset', default: null },
     providerPrefs: { text: { type: String, default: 'gemini' }, tts: { type: String, default: 'gemini' } },

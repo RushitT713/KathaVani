@@ -25,6 +25,7 @@ const jobSchema = new mongoose.Schema(
     runAfter: { type: Date, default: Date.now },
     cancelRequested: { type: Boolean, default: false },
     claimedBy: { type: String, default: null },
+    pausedUntil: { type: Date, default: null }, // set by queue.defer (daily budget / quota); cleared on claim
     heartbeatAt: { type: Date, default: null },
     startedAt: { type: Date, default: null },
     finishedAt: { type: Date, default: null },

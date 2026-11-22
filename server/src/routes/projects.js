@@ -18,7 +18,8 @@ import { Asset } from '../models/Asset.js'
 import { getSettings } from '../models/Settings.js'
 import { Job } from '../models/Job.js'
 import * as queue from '../jobs/queue.js'
-import { approveGate, currentStage } from '../pipeline/gates.js'
+import { approveGate, currentStage, g3Blockers } from '../pipeline/gates.js'
+import { loadCast } from '../pipeline/cast.js'
 import { composePages, setSourceText } from '../pipeline/source.js'
 
 export const projectsRouter = Router()
@@ -30,7 +31,7 @@ const upload = multer({
   fileFilter: (_req, file, cb) => cb(null, ['image/jpeg', 'image/png'].includes(file.mimetype)),
 })
 
-async function getProject(id) {
+export async function getProject(id) {
   if (!mongoose.isValidObjectId(id)) throw notFound('Project', 'Check the project link.')
   const project = await Project.findById(id).lean()
   if (!project) throw notFound('Project', 'It may have been deleted; go back to the projects list.')
@@ -52,7 +53,7 @@ const summary = (p) => ({
 })
 
 /** Enqueue a project job unless the same one is already queued/running (double-click safe). */
-async function enqueueProjectJob(projectId, type, payload = {}) {
+export async function enqueueProjectJob(projectId, type, payload = {}) {
   const active = await Job.findOne({ projectId, type, status: { $in: queue.ACTIVE_STATUSES }, cancelRequested: { $ne: true } }).lean()
   if (active) return active
   return queue.enqueue({ type, runner: 'node', projectId, payload: { projectId: String(projectId), ...payload }, maxAttempts: 3 })
@@ -155,7 +156,13 @@ projectsRouter.post('/projects/:id/source/cleanup', async (req, res) => {
 // ── Gates ────────────────────────────────────────────────────────────────────
 projectsRouter.post('/projects/:id/gates/:gate/approve', async (req, res) => {
   const project = await getProject(req.params.id)
-  const set = approveGate(project, req.params.gate)
+  const cast = req.params.gate === 'g3' ? await loadCast(project._id) : null
+  if (req.query.dryRun) {
+    // G3 dry run: list what still blocks the gate without approving it.
+    const blockers = req.params.gate === 'g3' ? g3Blockers(project, cast) : []
+    return res.json({ gate: req.params.gate, ok: blockers.length === 0, blockers })
+  }
+  const set = approveGate(project, req.params.gate, { cast })
   const updated = await Project.findByIdAndUpdate(project._id, { $set: set }, { new: true }).lean()
   res.json({ project: toClient(updated) })
 })

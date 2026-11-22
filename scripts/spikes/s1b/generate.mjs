@@ -14,7 +14,7 @@ import { generateImage, estimateNeurons } from '../../../server/src/providers/cl
 import { generateJson } from '../../../server/src/providers/gemini.js'
 import { loadPrompt, renderPrompt } from '../../../server/src/lib/template.js'
 import { spikeDir } from '../../../server/src/lib/files.js'
-import { JudgeChecklistSchema, checklistFailures, checklistScore } from '../../../server/src/lib/schemas/judge.js'
+import { JudgeChecklistSchema, checklistFailures, checklistScore } from '../../../server/src/lib/schemas/judgeOrnamental.js'
 
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const OUT = spikeDir('s1b')
@@ -28,10 +28,10 @@ const s1Input = JSON.parse(await readFile(path.join(HERE, '..', 's1-input.json')
 const MODEL = config.CF_IMAGE_MODEL // 4B only
 const judgeOnly = process.argv.includes('--judge-only')
 
-const STYLE_CORE = loadPrompt('ornamental-style-core')
-const STYLE_CHARACTER = loadPrompt('style-character')
-const AVOID = loadPrompt('ornamental-avoid')
-const AVOID_PLATE = loadPrompt('ornamental-avoid-plate')
+const STYLE_CORE = loadPrompt('retired/ornamental-style-core')
+const STYLE_CHARACTER = loadPrompt('retired/style-character')
+const AVOID = loadPrompt('retired/ornamental-avoid')
+const AVOID_PLATE = loadPrompt('retired/ornamental-avoid-plate')
 const costumeList = input.character.costumeTokens.join('; ')
 
 const keys = keysPresent()
@@ -58,7 +58,7 @@ async function judge({ file, sheetFile, kind, intent, costume }) {
   try {
     const images = [await png(file, 1024), await png(SWATCH, 768)]
     if (sheetFile) images.push(await png(sheetFile, 768))
-    const prompt = renderPrompt('judge-checklist', {
+    const prompt = renderPrompt('retired/judge-checklist-ornamental', {
       sheetLine: sheetFile ? '- Image 3: the approved CHARACTER SHEET — the identity and costume the candidate must match.' : '- (No character sheet attached: sameCharacter must be null.)',
       STYLE_CORE,
       intent,
@@ -140,16 +140,16 @@ async function step({ id, group, prompt, refs, size, seed, judgeArgs }) {
 }
 
 const best = (items) => items.filter(Boolean).sort((a, b) => (b.judge?.score ?? 0) - (a.judge?.score ?? 0))[0]
-const swatchNote = (n) => renderPrompt('swatch-note', { n })
+const swatchNote = (n) => renderPrompt('retired/swatch-note', { n })
 
 async function generate() {
   const ch = input.character
   const charJudge = (extra) => ({ kind: 'character', costume: ch.costumeTokens, ...extra })
 
   // Sheets: refs [identity, swatch]
-  const sheetPrompt = renderPrompt('image-character-sheet', {
+  const sheetPrompt = renderPrompt('retired/image-character-sheet', {
     STYLE_CORE, STYLE_CHARACTER, AVOID, costumeList, character: ch,
-    IDENTITY_NOTE: renderPrompt('identity-note', { n: 1 }), SWATCH_NOTE: swatchNote(2),
+    IDENTITY_NOTE: renderPrompt('retired/identity-note', { n: 1 }), SWATCH_NOTE: swatchNote(2),
   })
   const sheets = []
   for (const seed of input.seeds.sheet) {
@@ -166,7 +166,7 @@ async function generate() {
 
   // Poses: refs [sheet, swatch]
   for (const pose of input.poses) {
-    const prompt = renderPrompt('image-pose', { STYLE_CORE, STYLE_CHARACTER, AVOID, costumeList, character: ch, pose, SWATCH_NOTE: swatchNote(2) })
+    const prompt = renderPrompt('retired/image-pose', { STYLE_CORE, STYLE_CHARACTER, AVOID, costumeList, character: ch, pose, SWATCH_NOTE: swatchNote(2) })
     for (const seed of input.seeds.pose) {
       await step({
         id: `pose-${pose.name}-${seed}`, group: 'pose', prompt, refs: [sheet.id, 'swatch'], size: input.sizes.sheet, seed,
@@ -176,7 +176,7 @@ async function generate() {
   }
 
   // Plates: refs [swatch]
-  const platePrompt = renderPrompt('image-location-plate', {
+  const platePrompt = renderPrompt('retired/image-location-plate', {
     STYLE_CORE, AVOID: AVOID_PLATE, location: input.location, variant: { timeOfDay: input.location.timeOfDay }, SWATCH_NOTE: swatchNote(1),
   })
   for (const seed of input.seeds.plate) {

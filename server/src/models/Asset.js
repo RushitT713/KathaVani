@@ -16,7 +16,11 @@ const assetSchema = new mongoose.Schema(
     prompt: { type: String, default: null },
     refs: { type: [String], default: [] },
     seed: { type: Number, default: null },
-    judge: { score: Number, issues: [String], verdict: String },
+    judge: { score: Number, issues: [String], verdict: String, reason: String },
+    neurons: { type: Number, default: null }, // Cloudflare cost (pricing-table estimate; no usage header)
+    slot: { type: String, default: null }, // e.g. char:jackal:pose:talk_a
+    sourceAssetId: { type: mongoose.Schema.Types.ObjectId, default: null }, // cut-outs/plate layers: the image they came from
+    meta: { type: mongoose.Schema.Types.Mixed, default: null },
     origin: { type: String, enum: ['generated', 'uploaded'], required: true },
     originalName: String,
     hash: String,

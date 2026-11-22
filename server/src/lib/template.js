@@ -1,4 +1,5 @@
 // Prompt templates live in server/src/prompts/*.md with {{placeholders}}.
+// retired/ holds the Ornamental Folk texts (manual-upload reference and the S1/S1b spikes only).
 import path from 'node:path'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -8,7 +9,7 @@ export const PROMPTS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.u
 const cache = new Map()
 
 export function loadPrompt(name) {
-  if (!/^[a-z0-9-]+$/.test(name)) throw new Error(`Invalid prompt name: ${name}`)
+  if (!/^(retired\/)?[a-z0-9-]+$/.test(name)) throw new Error(`Invalid prompt name: ${name}`)
   if (!cache.has(name)) {
     cache.set(name, readFileSync(path.join(PROMPTS_DIR, `${name}.md`), 'utf8').replace(/\r\n/g, '\n').trim())
   }

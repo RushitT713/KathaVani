@@ -55,6 +55,10 @@ export function createNodeRunner({ id = `node-${os.hostname()}-${process.pid}`, 
     } catch (err) {
       if (err instanceof JobCancelled) {
         await queue.markCancelled(job._id)
+      } else if (err.defer) {
+        // Paused (daily neuron budget or provider quota): re-queued at the reset time without using an attempt.
+        log.warn(`[runner] job ${job._id} (${job.type}) paused: ${err.message}`)
+        await queue.defer(job._id, new Date(Date.now() + (err.retryAfterMs ?? 60_000)), { code: err.code, message: err.message, hint: err.hint })
       } else {
         log.error(`[runner] job ${job._id} (${job.type}) failed:`, err.message)
         await queue.fail(job._id, err, { retryable: err.retryable !== false, retryAfterMs: err.retryAfterMs })

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ProviderError, parseGoogleRetryDelay, parseRetryAfter, withRetry, codeForStatus, createThrottle } from '../src/providers/http.js'
 import { toGeminiError, extractAudio, pcmToWav, jsonSchemaFor } from '../src/providers/gemini.js'
-import { JudgeSchema, judgePasses } from '../src/lib/schemas/judge.js'
+import { JudgeSchema, judgePasses } from '../src/lib/schemas/judgeOrnamental.js'
 
 test('parseRetryAfter handles seconds and HTTP dates', () => {
   assert.equal(parseRetryAfter('12'), 12_000)

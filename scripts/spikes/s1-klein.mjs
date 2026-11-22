@@ -11,7 +11,7 @@ import { generateImage, estimateNeurons } from '../../server/src/providers/cloud
 import { generateJson } from '../../server/src/providers/gemini.js'
 import { loadPrompt, renderPrompt } from '../../server/src/lib/template.js'
 import { spikeDir } from '../../server/src/lib/files.js'
-import { JudgeSchema, judgePasses, judgeScore } from '../../server/src/lib/schemas/judge.js'
+import { JudgeSchema, judgePasses, judgeScore } from '../../server/src/lib/schemas/judgeOrnamental.js'
 
 // Kept for the record only: its templates were replaced in S1b, so it no longer runs.
 console.log('S1 is frozen (outputs in storage/spikes/s1). Run scripts/spikes/s1b/generate.mjs instead.')
@@ -25,8 +25,8 @@ const M4 = config.CF_IMAGE_MODEL
 const M9 = config.CF_IMAGE_MODEL_HQ
 // Superseded by scripts/spikes/s1b (S1 outputs are cached in its manifest). style-block.md was split
 // into style-core + style-character in S1b; the S1 templates it rendered no longer exist in this form.
-const STYLE_BLOCK = `${loadPrompt('ornamental-style-core')}\n${loadPrompt('style-character')}`
-const AVOID = loadPrompt('ornamental-avoid')
+const STYLE_BLOCK = `${loadPrompt('retired/ornamental-style-core')}\n${loadPrompt('retired/style-character')}`
+const AVOID = loadPrompt('retired/ornamental-avoid')
 const short = (m) => (m === M9 ? '9B' : '4B')
 
 const keys = keysPresent()
@@ -48,7 +48,7 @@ async function judge(item, intent, refs) {
     const images = [{ buffer: await readFile(fileOf(item.id)), mimeType: 'image/png' }]
     for (const r of refs) images.push({ buffer: await sharp(fileOf(r)).resize(768, 768, { fit: 'inside' }).png().toBuffer(), mimeType: 'image/png' })
     const refsDescription = refs.length ? refs.map((r, i) => `image ${i + 2} = ${r.includes('sheet') ? 'character reference sheet' : 'style reference (treatment only)'}`).join('; ') : 'none'
-    const { data } = await generateJson({ prompt: renderPrompt('judge', { STYLE_BLOCK, intent, refsDescription }), schema: JudgeSchema, images, temperature: 0 })
+    const { data } = await generateJson({ prompt: renderPrompt('retired/judge', { STYLE_BLOCK, intent, refsDescription }), schema: JudgeSchema, images, temperature: 0 })
     return { ...data, pass: judgePasses(data), score: judgeScore(data) }
   } catch (e) {
     console.warn(`  judge failed: ${e.message}`)
@@ -94,7 +94,7 @@ try {
   await step({ id: 'probe-4b', group: 'probe', model: M4, prompt: `${STYLE_BLOCK}\nA single lotus flower on plain cream background. ${AVOID}`, size: input.sizes.probe, seed: 7, intent: 'a single lotus flower on a plain cream background' })
 
   // 2. Style plate (no characters) — 2 seeds, keep the best
-  const platePrompt = renderPrompt('image-style-plate', { STYLE_BLOCK, AVOID })
+  const platePrompt = renderPrompt('retired/image-style-plate', { STYLE_BLOCK, AVOID })
   const plates = [
     await step({ id: 'style-plate-4b-a', group: 'style-plate', model: M4, prompt: platePrompt, size: input.sizes.plate, seed: 101, intent: 'a decorative landscape panel: riverbank, banyan tree, clouds, sun, village huts; NO people or animals' }),
     await step({ id: 'style-plate-4b-b', group: 'style-plate', model: M4, prompt: platePrompt, size: input.sizes.plate, seed: 202, intent: 'a decorative landscape panel: riverbank, banyan tree, clouds, sun, village huts; NO people or animals' }),
@@ -106,7 +106,7 @@ try {
   console.log(`  style plate chosen: ${stylePlate.id}`)
 
   // 3. Character sheets
-  const sheetPrompt = renderPrompt('image-character-sheet', { STYLE_BLOCK, AVOID, character: input.character })
+  const sheetPrompt = renderPrompt('retired/image-character-sheet', { STYLE_BLOCK, AVOID, character: input.character })
   const sheetIntent = `character sheet, exactly one character: ${input.character.visualDescription}; full body facing right on plain cream background`
   const sheets4 = [
     await step({ id: 'sheet-4b-a', group: 'sheet', model: M4, prompt: sheetPrompt, refs: [stylePlate.id], size: input.sizes.sheet, seed: 11, intent: sheetIntent }),
@@ -120,7 +120,7 @@ try {
   // 4. Poses: 4B from 4B sheet, 4B from 9B sheet (hybrid), one 9B from 9B sheet
   const poseRuns = []
   for (const pose of input.poses) {
-    const prompt = renderPrompt('image-pose', { STYLE_BLOCK, AVOID, character: input.character, pose })
+    const prompt = renderPrompt('retired/image-pose', { STYLE_BLOCK, AVOID, character: input.character, pose })
     const intent = `the same jackal as the character reference (image 2), pose: ${pose.description}, expression: ${pose.expression}; one character, plain cream background`
     if (sheet4) poseRuns.push({ id: `pose-4b-from4b-${pose.name}`, group: 'pose', model: M4, prompt, refs: [sheet4.id, stylePlate.id], size: input.sizes.sheet, seed: 21, intent })
     if (sheet9) poseRuns.push({ id: `pose-4b-from9b-${pose.name}`, group: 'pose', model: M4, prompt, refs: [sheet9.id, stylePlate.id], size: input.sizes.sheet, seed: 21, intent })
@@ -129,7 +129,7 @@ try {
   for (const r of poseRuns) await step(r)
 
   // 5. River plate
-  const riverPrompt = renderPrompt('image-location-plate', { STYLE_BLOCK, AVOID, location: input.location, variant: { timeOfDay: input.location.timeOfDay } })
+  const riverPrompt = renderPrompt('retired/image-location-plate', { STYLE_BLOCK, AVOID, location: input.location, variant: { timeOfDay: input.location.timeOfDay } })
   const riverIntent = `background plate: ${input.location.description}, ${input.location.timeOfDay}; NO people or animals; open lower third`
   await step({ id: 'plate-river-4b', group: 'plate', model: M4, prompt: riverPrompt, refs: [stylePlate.id], size: input.sizes.plate, seed: 31, intent: riverIntent })
   await step({ id: 'plate-river-9b', group: 'plate', model: M9, prompt: riverPrompt, refs: [stylePlate.id], size: input.sizes.plate, seed: 31, intent: riverIntent })

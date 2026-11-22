@@ -71,3 +71,45 @@ export function diffScreenplay(before, after) {
   }
   return { structure: shape(before) !== shape(after), textLineIds }
 }
+
+// ── Per-item rows for Cast & World (PRD §5.2). Each returns { update, options, revokeG3, renderOnly } for one doc;
+// stale items keep their images (yellow badge) until regenerated or accepted. Nothing is deleted.
+const changed = (before, patch, keys) => keys.filter((k) => k in patch && JSON.stringify(patch[k]) !== JSON.stringify(before[k]))
+
+/** Character visual description / signature features → sheet → every frame stale. Voice bible → voice approval reset. */
+export function characterEdit(before, patch) {
+  const set = { ...patch }
+  const options = {}
+  let revoke = false
+  if (changed(before, patch, ['visualDescription', 'signatureFeatures']).length) {
+    if (before.sheet?.assetId) Object.assign(set, { 'sheet.stale': true, 'sheet.approved': false })
+    if ((before.poses ?? []).some((p) => p.assetId)) {
+      Object.assign(set, { 'poses.$[f].stale': true, 'poses.$[f].approved': false })
+      options.arrayFilters = [{ 'f.assetId': { $ne: null } }]
+    }
+    revoke = Boolean(before.sheet?.assetId)
+  }
+  if (patch.voice) {
+    const v = { ...before.voice, ...patch.voice }
+    delete set.voice
+    for (const [k, val] of Object.entries(patch.voice)) set[`voice.${k}`] = val
+    if (changed(before.voice ?? {}, v, ['voiceName', 'style', 'pace']).length && !('approved' in patch.voice)) set['voice.approved'] = false
+  }
+  return { update: { $set: set }, options, revokeG3: revoke, renderOnly: changed(before, patch, ['relHeight']).length > 0 }
+}
+
+/** Prop description/size → prop image stale. Height → render-only. */
+export function propEdit(before, patch) {
+  const set = { ...patch }
+  const imageChange = changed(before, patch, ['description', 'size']).length > 0 && before.image?.assetId
+  if (imageChange) Object.assign(set, { 'image.stale': true, 'image.approved': false })
+  return { update: { $set: set }, options: {}, revokeG3: Boolean(imageChange), renderOnly: changed(before, patch, ['relHeight', 'heightKey']).length > 0 }
+}
+
+/** Location description/band → plate stale. */
+export function locationEdit(before, patch) {
+  const set = { ...patch }
+  const plateChange = changed(before, patch, ['description', 'band']).length > 0 && before.plate?.assetId
+  if (plateChange) Object.assign(set, { 'plate.stale': true, 'plate.approved': false })
+  return { update: { $set: set }, options: {}, revokeG3: Boolean(plateChange), renderOnly: false }
+}

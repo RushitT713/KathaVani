@@ -14,7 +14,7 @@ export const badRequest = (message, hint) => new AppError(400, 'bad_request', me
 
 export function toErrorBody(err) {
   if (err instanceof AppError) {
-    return { status: err.status, body: { error: { code: err.code, message: err.message, hint: err.hint } } }
+    return { status: err.status, body: { error: { code: err.code, message: err.message, hint: err.hint, ...(err.details ? { details: err.details } : {}) } } }
   }
   if (err?.name === 'ZodError') {
     return {
