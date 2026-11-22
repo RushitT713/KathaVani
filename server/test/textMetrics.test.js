@@ -60,3 +60,11 @@ test('checkerNotes turns hard-rule failures into high-priority notes with line i
   assert.deepEqual([notes[0].priority, notes[0].lineId, notes[0].source], ['high', 'l6', 'checker'])
   assert.equal(checkerNotes(validScreenplay()).notes.length, 0)
 })
+
+test('applyChanges applies non-reverted OCR fixes and skips reverted ones', async () => {
+  const { applyChanges } = await import('../src/lib/schemas/source.js')
+  const ocr = 'શિયાળ અને મ ગર મિત્રો હતાં.'
+  const changes = [{ before: 'મ ગર', after: 'મગર', reverted: false }, { before: 'હતાં', after: 'હતા', reverted: true }, { before: 'missing', after: 'x' }]
+  assert.equal(applyChanges(ocr, changes), 'શિયાળ અને મગર મિત્રો હતાં.')
+  assert.equal(applyChanges(ocr, changes.map((c) => ({ ...c, reverted: true }))), ocr)
+})

@@ -171,3 +171,20 @@ Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules")
 - **Judge:** Warli checklist (white-only paint, geometric construction, letters/glyphs, extra figures, pair match, plate empty, signature features); the S1b style checks and `costume[]` are dropped.
 - **Cost:** measured 4B costs (1024² 109.6 n, 1024×512 52–57 n, prop 104 n, plate 2048×768 208.4 n) → ≈ 5,300–6,800 n per video with retries, inside one UTC day.
 - **Not changed yet (M2 work):** `server/src/prompts/*` still hold the Ornamental Folk texts, and `judge-checklist.md` / `JudgeChecklistSchema` still have the S1b fields.
+
+## 2026-11-22 — M1 Projects, Source, Screenplay
+
+### Dependencies added
+- client: **`@tanstack/react-query@5`** (already named in the PRD §8 stack): server-state cache + 1.5 s job polling. No other dependency; no server/worker dependency.
+
+### Implementation choices
+- **Warli templates take the PROMPTS §1 names.** The Ornamental texts moved to `ornamental-style-core.md`, `ornamental-avoid.md`, `ornamental-avoid-plate.md` (the S1/S1b spike scripts and the plate test now load those). `style-core.md`, `character-frame.md`, `pair-note.md`, `avoid.md`, `avoid-plate.md` hold the S1e Warli texts. The image templates themselves stay M2 work.
+- **StylePreset "Warli" is seeded on server boot from those 5 template files** (single source for prompt text), with the §1.1 palette and the border/heights paths. Idempotent: an existing preset is never overwritten. The Settings singleton (`_id: "settings"`) gets `stylePresetId`; daily usage stays in `usage`.
+- **Line length = Unicode code points** (`[...s].length`; a matra or virama counts) — conservative for 2-line subtitles. **Runtime estimate = words ÷ 2.5 words/s** (one constant in `lib/textMetrics.js`, mirrored in the client); re-tune in M3 from real TTS durations.
+- **Editing an approved stage revokes its gate** and marks downstream stale (PRD §5.2, `lib/stale.js`); nothing is deleted. A source edit after G1 → G1 revoked + analysis/treatments/screenplay stale (+ shot plan/cast after G2…). A screenplay text edit marks those line ids stale (for M3 audio) and revokes G2; a structure edit marks the shot plan/storyboard stale. Re-running a step clears its flag; "Keep as is" (`POST /projects/:id/stale/clear`) accepts a stale item without regenerating.
+- **Hard rules are checked in code, not in the JSON schema** (a schema limit would burn the retry-on-invalid pass). G2 is blocked while any hard rule fails (word range, > 90 chars, hook > 10 s, ending, unknown speaker).
+- **Length control (found in the acceptance runs):** gemini-3.5-flash-lite can't count Gujarati words — runs 1–2 gave 225 and 281 words. Fixes: (1) the draft/revision prompts carry an explicit **beat plan** (hook 2–3 lines; 7 beats × 6–8 lines; 1–2 line reflection); (2) code-checker failures are added to the critique as `high` notes and the revision gets measured counts with the word deficit in lines; (3) **after the one critique revision (FR-11), up to 2 checker-only fix passes** run while hard rules still fail, keeping the best. Run 3: draft 285 → revision 337 → fix pass 1 379 words. Cost: 3–5 text requests per draft job.
+- OCR cleanup keeps only changes whose `before` occurs in the OCR text, and the clean text is recomputed in code from the non-reverted changes, so every fix can be reverted. Page text = clean text (else OCR text); pages are joined into `source.text`.
+- `generateJson` gained an optional `call` transport parameter (default: the throttled, retried, usage-counted SDK call) as the unit-test seam.
+- The landing page's global `index.css` styles bare `.row`, `.stage`, `.card`, `p`, `h1–h3` and `input`; the landing is untouched and `studio.css` neutralises those rules inside `.studio-page`.
+- Not built in M1: project duplicate/delete (archive/restore only), Settings page.

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, Outlet } from 'react-router-dom'
 import '../../styles/dashboard.css'
+import '../../styles/studio.css'
 
-export default function Dashboard() {
+/** Studio frame: header (logo, theme toggle) + block-print rule + the routed page. */
+export default function StudioShell() {
   const [theme, setTheme] = useState(() => localStorage.getItem('kv-theme') || 'light')
 
   useEffect(() => {
@@ -22,7 +24,7 @@ export default function Dashboard() {
   return (
     <div className="studio-page">
       <header className="top">
-        <Link className="lg" to="/">કથાવાણી</Link>
+        <Link className="lg" to="/dashboard">કથાવાણી</Link>
         <span className="label">Studio</span>
         <span className="header-spacer" />
         <Link className="btn alt sm" to="/">← Website</Link>
@@ -31,7 +33,7 @@ export default function Dashboard() {
         </button>
       </header>
       <div className="bp" aria-hidden="true" />
-      <main className="studio-empty" aria-label="Studio" />
+      <Outlet />
     </div>
   )
 }

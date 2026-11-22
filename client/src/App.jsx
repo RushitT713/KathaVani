@@ -1,15 +1,18 @@
 /**
  * Kathavani — Main Application
  *
- * Routes:
- *  /           → Landing page (your original design)
- *  /dashboard  → Empty Studio shell
+ * Routes (PRD §9):
+ *  /                         → Landing page (unchanged)
+ *  /dashboard                → Projects list
+ *  /dashboard/p/:id/:stage   → Workspace (source | screenplay | cast | storyboard | final)
  */
 
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import RoughFilter from './components/common/RoughFilter'
 import LandingPage from './components/landing/LandingPage'
-import Dashboard from './components/dashboard/Dashboard'
+import StudioShell from './components/studio/StudioShell'
+import ProjectsPage from './components/studio/ProjectsPage'
+import Workspace from './components/studio/Workspace'
 
 export default function App() {
   return (
@@ -19,7 +22,10 @@ export default function App() {
 
       <Routes>
         <Route path="/" element={<LandingPage />} />
-        <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/dashboard" element={<StudioShell />}>
+          <Route index element={<ProjectsPage />} />
+          <Route path="p/:id/:stage?" element={<Workspace />} />
+        </Route>
       </Routes>
     </BrowserRouter>
   )
