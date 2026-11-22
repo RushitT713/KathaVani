@@ -1,0 +1,34 @@
+{
+  "budgetNeurons": 800,
+  "characters": {
+    "jackal": {
+      "ref": "bestiary/jackal.png",
+      "size": [1024, 1024],
+      "visualDescription": "a Warli jackal on four legs: triangle body, pointed ears, long snout, bushy curved tail",
+      "signatureFeatures": ["pointed ears", "long snout", "bushy curved tail", "triangle body"],
+      "poses": {
+        "talk": {
+          "a": "standing on all four legs, head raised, mouth closed",
+          "change": "the jaw: the mouth is now wide open, the lower jaw dropped as if speaking. Everything else is identical."
+        },
+        "walk": {
+          "a": "walking to the right on four legs, front left leg and back right leg forward",
+          "change": "the legs only: now the front right leg and back left leg are forward. Head, body and tail are identical."
+        },
+        "sit": "sitting on its haunches, front legs straight, tail curled on the ground"
+      }
+    },
+    "crocodile": {
+      "ref": "bestiary/crocodile.png",
+      "size": [1024, 512],
+      "heightKey": "crocodileLength",
+      "visualDescription": "a Warli crocodile: long body with a row of white triangles along the back, toothed snout, ridged tail",
+      "signatureFeatures": ["toothed snout", "row of triangles along the back", "ridged tail"]
+    }
+  },
+  "order": [
+    ["jackal", "talk_a"], ["jackal", "walk_a"], ["jackal", "sit"],
+    ["crocodile", "talk_a"], ["crocodile", "bite_a"],
+    ["jackal", "talk_b"], ["jackal", "walk_b"], ["crocodile", "talk_b"]
+  ]
+}

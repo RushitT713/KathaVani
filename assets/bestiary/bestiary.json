@@ -1,0 +1,851 @@
+{
+  "about": "Kathavani Bestiary seed (S1f): Rushit's own ChatGPT Warli grids, one animal per PNG, repainted on the day wall, facing right.",
+  "method": {
+    "cut": "brightness_cut(whole_key) from worker/kv_worker/media/cutout.py",
+    "mergePx": 14,
+    "minArea": 1500,
+    "marginPx": 24
+  },
+  "species": [
+    {
+      "species": "cow",
+      "file": "cow.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        1,
+        1
+      ],
+      "cropBox": [
+        0,
+        9,
+        391,
+        331
+      ],
+      "size": [
+        391,
+        322
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "jackal",
+      "file": "jackal.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        1,
+        2
+      ],
+      "cropBox": [
+        377,
+        15,
+        761,
+        331
+      ],
+      "size": [
+        384,
+        316
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 1818
+    },
+    {
+      "species": "crocodile",
+      "file": "crocodile.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        1,
+        3
+      ],
+      "cropBox": [
+        705,
+        120,
+        1219,
+        348
+      ],
+      "size": [
+        514,
+        228
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 3586
+    },
+    {
+      "species": "lion",
+      "file": "lion.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        1,
+        4
+      ],
+      "cropBox": [
+        1146,
+        39,
+        1536,
+        338
+      ],
+      "size": [
+        390,
+        299
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 3840
+    },
+    {
+      "species": "tiger",
+      "file": "tiger.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        2,
+        1
+      ],
+      "cropBox": [
+        0,
+        343,
+        437,
+        651
+      ],
+      "size": [
+        437,
+        308
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "dog",
+      "file": "dog.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        2,
+        2
+      ],
+      "cropBox": [
+        439,
+        343,
+        812,
+        647
+      ],
+      "size": [
+        373,
+        304
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "jackal-sitting",
+      "file": "jackal-sitting.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        2,
+        3
+      ],
+      "cropBox": [
+        822,
+        338,
+        1141,
+        666
+      ],
+      "size": [
+        319,
+        328
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "deer",
+      "file": "deer.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        2,
+        4
+      ],
+      "cropBox": [
+        1197,
+        314,
+        1531,
+        663
+      ],
+      "size": [
+        334,
+        349
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "elephant",
+      "file": "elephant.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        3,
+        1
+      ],
+      "cropBox": [
+        0,
+        648,
+        418,
+        974
+      ],
+      "size": [
+        418,
+        326
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "monkey",
+      "file": "monkey.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        3,
+        2
+      ],
+      "cropBox": [
+        404,
+        665,
+        711,
+        976
+      ],
+      "size": [
+        307,
+        311
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "goat",
+      "file": "goat.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        3,
+        3
+      ],
+      "cropBox": [
+        699,
+        644,
+        1014,
+        984
+      ],
+      "size": [
+        315,
+        340
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "horse",
+      "file": "horse.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        3,
+        4
+      ],
+      "cropBox": [
+        991,
+        648,
+        1363,
+        990
+      ],
+      "size": [
+        372,
+        342
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 448
+    },
+    {
+      "species": "sparrow",
+      "file": "sparrow.png",
+      "source": "assets/style/warli-refs-own/animal-grid-1.png",
+      "grid": [
+        3,
+        5
+      ],
+      "cropBox": [
+        1318,
+        714,
+        1536,
+        966
+      ],
+      "size": [
+        218,
+        252
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 820
+    },
+    {
+      "species": "peacock",
+      "file": "peacock.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        1,
+        1
+      ],
+      "cropBox": [
+        0,
+        0,
+        383,
+        312
+      ],
+      "size": [
+        383,
+        312
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 2000
+    },
+    {
+      "species": "owl",
+      "file": "owl.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        1,
+        2
+      ],
+      "cropBox": [
+        388,
+        5,
+        599,
+        309
+      ],
+      "size": [
+        211,
+        304
+      ],
+      "flipped": false,
+      "facing": "front",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "parrot",
+      "file": "parrot.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        1,
+        3
+      ],
+      "cropBox": [
+        609,
+        0,
+        855,
+        366
+      ],
+      "size": [
+        246,
+        366
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 27
+    },
+    {
+      "species": "crane",
+      "file": "crane.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        1,
+        4
+      ],
+      "cropBox": [
+        906,
+        0,
+        1216,
+        318
+      ],
+      "size": [
+        310,
+        318
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 4228
+    },
+    {
+      "species": "duck",
+      "file": "duck.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        1,
+        5
+      ],
+      "cropBox": [
+        1208,
+        49,
+        1526,
+        269
+      ],
+      "size": [
+        318,
+        220
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 0
+    },
+    {
+      "species": "rooster",
+      "file": "rooster.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        2,
+        1
+      ],
+      "cropBox": [
+        0,
+        259,
+        309,
+        528
+      ],
+      "size": [
+        309,
+        269
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 3707
+    },
+    {
+      "species": "pigeon",
+      "file": "pigeon.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        2,
+        2
+      ],
+      "cropBox": [
+        379,
+        298,
+        668,
+        535
+      ],
+      "size": [
+        289,
+        237
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 1159
+    },
+    {
+      "species": "sparrow-2",
+      "file": "sparrow-2.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        2,
+        3
+      ],
+      "cropBox": [
+        631,
+        340,
+        906,
+        533
+      ],
+      "size": [
+        275,
+        193
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 221
+    },
+    {
+      "species": "flamingo",
+      "file": "flamingo.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        2,
+        4
+      ],
+      "cropBox": [
+        852,
+        219,
+        1131,
+        538
+      ],
+      "size": [
+        279,
+        319
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 4597
+    },
+    {
+      "species": "bat",
+      "file": "bat.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        2,
+        5
+      ],
+      "cropBox": [
+        1129,
+        300,
+        1536,
+        514
+      ],
+      "size": [
+        407,
+        214
+      ],
+      "flipped": false,
+      "facing": "front",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 584
+    },
+    {
+      "species": "hare",
+      "file": "hare.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        1
+      ],
+      "cropBox": [
+        6,
+        469,
+        232,
+        752
+      ],
+      "size": [
+        226,
+        283
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 2579
+    },
+    {
+      "species": "squirrel",
+      "file": "squirrel.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        2
+      ],
+      "cropBox": [
+        234,
+        515,
+        524,
+        753
+      ],
+      "size": [
+        290,
+        238
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 113
+    },
+    {
+      "species": "tortoise",
+      "file": "tortoise.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        3
+      ],
+      "cropBox": [
+        509,
+        560,
+        804,
+        753
+      ],
+      "size": [
+        295,
+        193
+      ],
+      "flipped": false,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 763
+    },
+    {
+      "species": "snake",
+      "file": "snake.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        4
+      ],
+      "cropBox": [
+        752,
+        513,
+        1065,
+        747
+      ],
+      "size": [
+        313,
+        234
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 987
+    },
+    {
+      "species": "frog",
+      "file": "frog.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        5
+      ],
+      "cropBox": [
+        1052,
+        541,
+        1285,
+        748
+      ],
+      "size": [
+        233,
+        207
+      ],
+      "flipped": false,
+      "facing": "front",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 254
+    },
+    {
+      "species": "camel",
+      "file": "camel.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        3,
+        6
+      ],
+      "cropBox": [
+        1244,
+        470,
+        1536,
+        764
+      ],
+      "size": [
+        292,
+        294
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 3641
+    },
+    {
+      "species": "horse-2",
+      "file": "horse-2.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        1
+      ],
+      "cropBox": [
+        8,
+        717,
+        298,
+        1014
+      ],
+      "size": [
+        290,
+        297
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 4792
+    },
+    {
+      "species": "donkey",
+      "file": "donkey.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        2
+      ],
+      "cropBox": [
+        294,
+        721,
+        610,
+        1007
+      ],
+      "size": [
+        316,
+        286
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 811
+    },
+    {
+      "species": "sheep",
+      "file": "sheep.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        3
+      ],
+      "cropBox": [
+        580,
+        787,
+        844,
+        1006
+      ],
+      "size": [
+        264,
+        219
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 88
+    },
+    {
+      "species": "goat-2",
+      "file": "goat-2.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        4
+      ],
+      "cropBox": [
+        823,
+        730,
+        1101,
+        1006
+      ],
+      "size": [
+        278,
+        276
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 245
+    },
+    {
+      "species": "boar",
+      "file": "boar.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        5
+      ],
+      "cropBox": [
+        1063,
+        799,
+        1352,
+        1005
+      ],
+      "size": [
+        289,
+        206
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 2106
+    },
+    {
+      "species": "fish",
+      "file": "fish.png",
+      "source": "assets/style/warli-refs-own/animal-grid-2.png",
+      "grid": [
+        4,
+        6
+      ],
+      "cropBox": [
+        1297,
+        784,
+        1536,
+        968
+      ],
+      "size": [
+        239,
+        184
+      ],
+      "flipped": true,
+      "facing": "right",
+      "wall": "#8B4A2B",
+      "paint": "#F3EDE2",
+      "neighbourPixelsMasked": 1623
+    }
+  ]
+}
