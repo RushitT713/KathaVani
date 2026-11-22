@@ -1,0 +1,179 @@
+{
+  "budgetNeurons": 2000,
+  "styleCore": "Warli tribal painting: solid white pigment figures on a flat mud wall. Figures built from geometric shapes: circle head, two solid white triangles joined at the tips for the torso, thin stick limbs. Large animals have patterned bodies (crosshatch, dots, zigzag lines inside a white outline). Only white paint, slightly uneven hand-painted brush texture, flat, no perspective, no shading, no gradients, no text, no border, no frame. Animals may have a simple profile eye and mouth.",
+  "palette": {
+    "day": "#8B4A2B",
+    "drama": "#5B1A12",
+    "night": "#1F3557",
+    "paint": "#F3EDE2",
+    "accent": {
+      "ochre": "#D9A441",
+      "saffron": "#E07A2E"
+    }
+  },
+  "characterFrame": "Plain flat terracotta mud wall background (#8B4A2B) with nothing else on it. Exactly one figure, full body, centred, side profile facing right.",
+  "pairNote": "Image 1 is this exact figure. Keep the same figure, same size, same position, same proportions, same pattern and same brush texture; change only",
+  "items": [
+    {
+      "id": "jackal-talk_a",
+      "size": [
+        1024,
+        1024
+      ],
+      "seed": 51,
+      "refs": [
+        "s1d/warli-jackal-sheet-41.png"
+      ],
+      "refMode": "identity",
+      "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail",
+      "pose": "standing upright, one front paw raised in a talking gesture, mouth closed"
+    },
+    {
+      "id": "jackal-talk_b",
+      "size": [
+        1024,
+        1024
+      ],
+      "seed": 51,
+      "refs": [
+        "s1e/jackal-talk_a.png"
+      ],
+      "refMode": "pair",
+      "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail",
+      "change": "the jaw: the mouth is now wide open, the lower jaw dropped as if speaking. Everything else is identical."
+    },
+    {
+      "id": "jackal-walk_a",
+      "size": [
+        1024,
+        1024
+      ],
+      "seed": 52,
+      "refs": [
+        "s1d/warli-jackal-sheet-41.png"
+      ],
+      "refMode": "identity",
+      "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail",
+      "pose": "walking upright to the right, left leg stepping forward, right leg back, arms swinging"
+    },
+    {
+      "id": "jackal-walk_b",
+      "size": [
+        1024,
+        1024
+      ],
+      "seed": 52,
+      "refs": [
+        "s1e/jackal-walk_a.png"
+      ],
+      "refMode": "pair",
+      "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail",
+      "change": "the legs and arms: now the right leg steps forward and the left leg is back, arms swung the opposite way. Head, torso, turban and tail are identical."
+    },
+    {
+      "id": "jackal-scared",
+      "size": [
+        1024,
+        1024
+      ],
+      "seed": 53,
+      "refs": [
+        "s1d/warli-jackal-sheet-41.png"
+      ],
+      "refMode": "identity",
+      "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail",
+      "pose": "scared: crouching low, knees bent, both front paws raised in front of the face, tail tucked"
+    },
+    {
+      "id": "crocodile-swim_a",
+      "size": [
+        1024,
+        512
+      ],
+      "seed": 61,
+      "refs": [],
+      "subject": "a long crocodile seen from the side, its body filled with a white crosshatch pattern inside a white outline, long snout with small teeth, four short legs, long tail",
+      "pose": "swimming: legs swept back along the body, tail straight"
+    },
+    {
+      "id": "crocodile-swim_b",
+      "size": [
+        1024,
+        512
+      ],
+      "seed": 61,
+      "refs": [
+        "s1e/crocodile-swim_a.png"
+      ],
+      "refMode": "pair",
+      "subject": "a long crocodile seen from the side, its body filled with a white crosshatch pattern inside a white outline",
+      "change": "the legs and tail: the four legs now paddle forward and the tail curves gently up. Head, jaw, body and crosshatch pattern are identical."
+    },
+    {
+      "id": "banyan",
+      "size": [
+        768,
+        1024
+      ],
+      "seed": 71,
+      "refs": [],
+      "prop": true,
+      "subject": "a single large banyan tree: thick trunk, wide spreading canopy of many small leaves, a few hanging aerial roots, standing on a short flat ground line. No people, no animals, no birds, no creatures"
+    },
+    {
+      "id": "crocodile-swim_b2",
+      "size": [
+        1024,
+        512
+      ],
+      "seed": 62,
+      "refs": [
+        "s1e/crocodile-swim_a.png"
+      ],
+      "refMode": "pair",
+      "reroll": "crocodile-swim_b",
+      "subject": "a long crocodile seen from the side, its body filled with a white crosshatch pattern inside a white outline",
+      "change": "the legs only: the same four short clawed legs now point forward instead of back, as if paddling. No fins, no flippers, no shadow. Head, jaw, body, tail and crosshatch pattern are identical."
+    }
+  ],
+  "plates": [
+    {
+      "id": "plate-pano",
+      "seed": 81,
+      "sizes": [
+        [
+          2048,
+          768
+        ],
+        [
+          1920,
+          768
+        ],
+        [
+          1536,
+          640
+        ]
+      ],
+      "prompt": "A wide horizontal Warli wall-painting frieze of a riverbank village on a flat terracotta mud wall (#8B4A2B). A clear straight horizontal white ground line runs across the whole width at about four fifths of the height. Small round thatched huts, small bushes and grass tufts stand only near the left and right edges; a row of small decorative motifs runs along the top edge. The whole lower middle area above the ground line is empty plain wall. Below the ground line a few wavy white river lines. Full-bleed, edge-to-edge painting, no frame, no margins, no large tree, no people, no animals, no birds."
+    },
+    {
+      "id": "plate-pano-b",
+      "seed": 82,
+      "sizes": [
+        [
+          2048,
+          768
+        ],
+        [
+          1920,
+          768
+        ],
+        [
+          1536,
+          640
+        ]
+      ],
+      "prompt": "A wide horizontal Warli wall-painting frieze of a riverbank village on a flat terracotta mud wall (#8B4A2B). A clear straight horizontal white ground line runs across the whole width at about four fifths of the height. Small round thatched huts, small bushes and grass tufts stand only near the left and right edges; a row of small decorative motifs runs along the top edge. The whole lower middle area above the ground line is empty plain wall. Below the ground line a few wavy white river lines. Full-bleed, edge-to-edge painting, no frame, no margins, no large tree, no people, no human figures, no stick figures, no animals, no birds: only huts, bushes, grass and motifs."
+    }
+  ]
+}

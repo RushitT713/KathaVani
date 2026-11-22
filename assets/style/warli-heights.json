@@ -1,0 +1,11 @@
+{
+  "_note": "Warli scale table (S1e). Heights are relative to a human of basePx on a frameH frame; scale by frameH_out / frameH. crocodileLength is a width. groundLine = where the plate's ground line is placed (fraction of frame height); every figure's base stands on it.",
+  "basePx": 300,
+  "frameH": 1080,
+  "groundLine": 0.70,
+  "human": 1.0,
+  "jackal": 0.7,
+  "crocodileLength": 1.1,
+  "hut": 1.3,
+  "tree": 2.2
+}

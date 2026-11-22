@@ -135,3 +135,27 @@ Scripts: `scripts/spikes/s1d/{input.json,generate.mjs,compose.py}`. Outputs: `st
 - **Tholu Bommalata is kept as a future option** (its S1d prompts, scripts and outputs stay in place).
 - Known Warli issues to handle in M2: plate rules (sparse plates, empty action band), a halo/outline at composite time so white figures separate from the plate, a "white only" check (no red mouth/black nose), and a facing-direction rule for front-facing figures.
 - PROMPTS §1 and the style templates are not updated yet; that is a separate step.
+
+### S1e — Warli refinement + 10 s motion test (11 images, **1,235.89 neurons**, 4B only, cap 2,000; 104.6 s generation)
+Prompts use only the brief's Warli STYLE_CORE (in `scripts/spikes/s1e/input.json`); no Ornamental Folk text, no `miscellaneous/` refs. The only image refs are our own: `s1d/warli-jackal-sheet-41` for the first pose of each pair, then each `_b` uses its `_a`.
+Scripts: `scripts/spikes/s1e/{input.json,generate.mjs,border.py,compose.py,motion.py,sheet.py}`. Outputs: `storage/spikes/s1e/` — `contact-sheet.png`, `cutout-compare.png`, `motion-test.mp4`, `cutouts/`, `plate-paint.png`, `plate-flat.png`, `report.json`. New assets: `assets/style/warli-border.png`, `assets/style/warli-heights.json`.
+
+| Item | Result |
+|---|---|
+| Jackal talk_a/b, walk_a/b, scared (1024², 109.6 n each) | On-style, all face right. **Pair trick works:** with `_a` as image 1 and "change only the jaw/legs", Klein edits only the jaw or the legs, so the frames swap without jitter (a shared crop box per pair). Talk_b has a red mouth and the jackal has a black nose dot; the brightness cut removes both. |
+| Crocodile swim_a/b (1024×512, 52–57 n) | Crosshatch body is good. swim_b (seed 61) grew a fin/paddle with a grey drop shadow → re-rolled with "no fins, no flippers, no shadow" (seed 62): legs forward, OK (the legs are striped rather than plain). |
+| Banyan prop (768×1024, 104 n) | Clean tree, no creatures (unlike the S1d Tholu banyan). It includes its own short ground stroke, which shows as a second line on the plate's ground. |
+| Plate 2048×768 (208.4 n) | **2048×768 accepted** (Cloudflare documents no size limits). Seed 81 ignored "no figures": 2 stick humans and a creature → re-rolled (seed 82, prompt adds "no stick figures… only huts, bushes, grass and motifs"): clean frieze on top, huts at the edges, empty middle, a river below. The ground line came out at **55 %** height, not the prompted ~80 %. |
+| Frame detector | **False positive on Warli:** it reads the plain wall above the frieze (62 px) and below the river (115 px) as margins; cropping removed the river. New rule: **a margin whose median colour is within 25 of the wall key is empty wall, not a frame**. |
+| Cut-out | Brightness alpha (luma above the wall key, smoothstep, speck removal by opening) + RGB set to #F3EDE2 × brush texture: ~0.08 s per image. It **enforces "white only"**. **The 3 px dark-wall outline + soft shadow separates white figures from a busy white plate** (`cutout-compare.png`); the S1d colour key and plain brightness both disappear into the huts and grass. |
+| Plate decomposition | Paint alpha + a wall-luminance texture lets the wall be recoloured per frame (terracotta → maroon works) and normalises it to exactly #8B4A2B, while keeping the cracks and mottling. |
+| Border | Procedural, 64 px top and bottom bands: dark-wall fill, alternating triangles with dots, thin rules. 1920×1080 RGBA, centre alpha 0. |
+| Motion test | 1280×720, 24 fps, 10.0 s, AAC audio; **render 22.5 s** (Pillow/numpy → FFmpeg pipe, border overlay + ASS). Walk at 6 fps with a step bob; talk on RMS (threshold 0.35 × p95 = 0.106, 107/134 frames voiced) alternating jaw open/closed at 8 fps; RMS bob; dotted sound arc; crocodile at 4 fps; sine river; 3 flapping birds; ochre sun rotating; tree sway ±1°; maroon over the last 2 s; Gujarati subtitle split at "!" and snapped to the quietest frame (7.79 s); conjuncts correct. |
+
+**Findings / open for M2 (Claude's read; for Rushit to confirm):**
+- **Adopt:** the pair trick for animation frames (≈110 n per extra frame); the brightness cut-out + outline + shadow as the Warli default (it replaces the colour key and rembg); plate decomposition (paint alpha + wall texture) so mood colours are a render-time parameter, not a regeneration; the wall-margin rule in the frame detector; the procedural border.
+- **Scale conflict:** the plate is scaled so its ground line lands at `groundLine` (0.70), but the plate's huts then come out about as tall as the 140 px jackal, not 1.3 × human. A generated plate's internal scale can't be controlled. Either generate huts and trees as separate props placed by the height table (the plate then holds only the ground, river and frieze), or accept the mismatch.
+- **Pan vs characters:** the plate pans 1,154 px while the characters are in screen space, so the talking jackal seems to glide over the grass tufts. M2 should hold the camera during dialogue (pan only between beats) or put characters in world space.
+- The prompt can't place the ground line reliably (55 % vs 80 % asked). Detect it, as here, and scale to it.
+- Klein still ignores "no figures" on plates sometimes (1 of 2). Plates need a check (judge or human) and a retry.
+- Minor: some orange-tinted grass where the plate paint is semi-transparent; the banyan's own ground stroke should be cropped before placing.
