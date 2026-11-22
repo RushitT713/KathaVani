@@ -1,8 +1,8 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from kv_worker.media.composite import ANCHOR_X, H, W, Item, compose_frame, inputs_hash
-from kv_worker.media.heights import SHOT_SIZE_FRAC
+from kv_worker.media.composite import ANCHOR_X, GROUND_DROP, H, MARGIN, W, Item, compose_frame, inputs_hash, river_band
+from kv_worker.media.heights import SHOT_SIZE_FRAC, ZOOM
 from kv_worker.media.plate import MOODS
 
 TABLE = {"basePx": 300.0, "frameH": 1080.0, "groundLine": 0.70, "values": {"human": 1.0, "jackal": 0.7, "crocodileLength": 1.1, "tree": 2.2, "melonPatchLength": 1.4}}
@@ -36,13 +36,14 @@ def placement(info, key):
 
 
 def test_ground_contact_and_shot_size_heights():
-    ground = round(TABLE["groundLine"] * H)
     for size, frac in SHOT_SIZE_FRAC.items():
+        ground = round((TABLE["groundLine"] + GROUND_DROP[size]) * H)  # zooming in lowers the ground row
         it = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center")
         _, info = compose_frame(items=[it], table=TABLE, shot_size=size, mood_rgb=MOODS["day"], plate=plate())
         box = placement(info, "jackal")["box"]
         assert abs(box[3] - ground) <= 1  # feet on the ground row
-        assert abs((box[3] - box[1]) - frac * H) <= 2  # tallest member = 20/35/50 % of the frame
+        assert abs(info["groundRow"] - ground) <= 1
+        assert abs((box[3] - box[1]) - frac * H) <= 2  # tallest member = 20 % x zoom
         assert abs((box[0] + box[2]) / 2 - ANCHOR_X["center"] * W) <= 1
 
 
@@ -113,3 +114,95 @@ def test_inputs_hash_changes_with_mood_only_fields():
     h1 = inputs_hash(shot, {}, TABLE, "saffron")
     assert h1 == inputs_hash({**shot, "durationSec": 9}, {}, TABLE, "saffron")  # duration is not a frame input
     assert h1 != inputs_hash({**shot, "mood": "night"}, {}, TABLE, "saffron")
+
+
+def test_shot_size_is_a_camera_crop_plate_zooms_with_the_cast():
+    scales = {}
+    for size in ZOOM:
+        it = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200))
+        _, info = compose_frame(items=[it], table=TABLE, shot_size=size, mood_rgb=MOODS["day"], plate=plate())
+        scales[size] = (info["plate"]["scale"], placement(info, "jackal")["scale"])
+    for size, z in ZOOM.items():
+        assert abs(scales[size][0] / scales["wide"][0] - z) < 0.01  # plate zooms ...
+        assert abs(scales[size][1] / scales["wide"][1] - z) < 0.01  # ... by the same factor as the figures
+
+
+def test_single_character_capped_at_half_the_frame():
+    tall = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=figure(100, 300), ref_size=(100, 300))
+    _, info = compose_frame(items=[tall], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], plate=plate())
+    box = placement(info, "crocodile")["box"]
+    assert box[3] - box[1] <= 0.5 * H + 1
+    assert info["camera"]["zoom"] < ZOOM["close"] and any(s.startswith("camera:") for s in info["staging"])
+
+
+def test_dialogue_pair_faces_each_other_at_35_65():
+    a = Item(kind="cast", key="a", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="left", facing="left", behavior="talk")
+    b = Item(kind="cast", key="b", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="right", facing="right", behavior="idle")
+    _, info = compose_frame(items=[a, b], table=TABLE, shot_size="medium", mood_rgb=MOODS["day"], purpose="dialogue")
+    pa, pb = placement(info, "a"), placement(info, "b")
+    assert abs((pa["box"][0] + pa["box"][2]) / 2 - 0.35 * W) <= 1 and abs((pb["box"][0] + pb["box"][2]) / 2 - 0.65 * W) <= 1
+    assert (pa["facing"], pb["facing"]) == ("right", "left")
+
+
+def test_single_dialogue_character_is_centred_ish():
+    a = Item(kind="cast", key="a", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="left", behavior="talk")
+    _, info = compose_frame(items=[a], table=TABLE, shot_size="medium", mood_rgb=MOODS["day"], purpose="dialogue")
+    box = placement(info, "a")["box"]
+    assert abs((box[0] + box[2]) / 2 - 0.40 * W) <= 1
+
+
+def river_plate(w=2048, h=768, gl=486):
+    p = plate(w, h, gl)
+    ImageDraw.Draw(p["paint"]).rectangle([0, gl + 50, w, gl + 120], fill=PAINT)  # the wave band
+    return p
+
+
+def test_river_band_detected_and_swimmer_stands_in_it():
+    p = river_plate()
+    assert river_band(p["paint"], p["groundY"]) == (536.0, 606.0)
+    for size in ZOOM:
+        c = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), behavior="talk", river=True)
+        _, info = compose_frame(items=[c], table=TABLE, shot_size=size, mood_rgb=MOODS["day"], plate=p, border=border())
+        top, bot = info["camera"]["riverBand"]
+        base = placement(info, "crocodile")["box"][3]
+        assert top < base < bot  # in the band, not on the ground line
+        assert bot <= 1015 - MARGIN + 1  # the band stays on screen above the bottom border
+
+
+def border():
+    b = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(b)
+    d.rectangle([0, 0, W, 64], fill=(40, 20, 10, 255))
+    d.rectangle([0, 1015, W, H], fill=(40, 20, 10, 255))
+    return b
+
+
+def test_caught_biter_is_in_front_even_with_lower_z():
+    jackal = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center", z=2, behavior="talk")
+    crocodile = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), anchor="left", z=1, behavior="bite")
+    _, info = compose_frame(items=[jackal, crocodile], table=TABLE, shot_size="medium", mood_rgb=MOODS["drama"], purpose="dialogue")
+    assert info["placements"][-1]["key"] == "crocodile"
+
+
+def test_bite_with_nobody_to_hold_bites_the_nearest_prop_base():
+    tree = Item(kind="prop", key="banyan_tree", height_key="tree", cut=figure(200, 300), ref_size=(200, 300), anchor="center-right")
+    crocodile = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), anchor="left", z=1, behavior="bite", river=True)
+    _, info = compose_frame(items=[tree, crocodile], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=river_plate())
+    t, c = placement(info, "banyan_tree")["box"], placement(info, "crocodile")["box"]
+    assert t[0] < c[2] <= t[0] + 0.1 * (t[2] - t[0])  # snout just into the trunk base
+    assert c[3] <= t[3] + 0.35 * (c[3] - c[1]) + 1  # risen from the river to the bank
+    assert info["placements"][-1]["key"] == "crocodile"
+
+
+def test_props_stay_inside_the_border():
+    tree = Item(kind="prop", key="banyan_tree", height_key="tree", cut=figure(300, 300), ref_size=(300, 300), anchor="right")
+    j = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center")
+    _, info = compose_frame(items=[tree, j], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], plate=plate(), border=border())
+    x0, y0, x1, y1 = placement(info, "banyan_tree")["box"]
+    assert y0 >= 65 + MARGIN - 1 and MARGIN - 1 <= x0 and x1 <= W - MARGIN + 1
+    assert any(s.startswith("fit:") for s in info["staging"])
+
+
+def test_inputs_hash_includes_purpose():
+    shot = {"purpose": "dialogue", "locationKey": "x", "shotSize": "wide", "mood": "day", "props": [], "cast": [], "camera": {}}
+    assert inputs_hash(shot, {}, TABLE, None) != inputs_hash({**shot, "purpose": "travel"}, {}, TABLE, None)

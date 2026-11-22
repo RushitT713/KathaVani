@@ -1,8 +1,9 @@
 """Height table (PROMPTS §1.2, §3.8): assets/style/warli-heights.json + project overrides → pixel sizes.
 
 Sizes are relative to a standing human (1.0). `*Length` keys (e.g. crocodileLength) are widths, not heights.
-Shot size sets the tallest cast member's height (wide 20 %, medium 35 %, close 50 % of the frame); everyone and
-every prop scales from it by the table.
+Shot size is a camera zoom on the whole scene (M3 review): the scene is laid out at wide scale (tallest cast member
+= 20 % of the frame), and medium/close crop into it (x1.6 / x2.2), plate and figures together. The compositor may
+pull the zoom back so no single character exceeds half the frame (composite.py).
 """
 
 from __future__ import annotations
@@ -11,7 +12,9 @@ import json
 from pathlib import Path
 
 META = {"_note", "basePx", "frameH", "groundLine"}
-SHOT_SIZE_FRAC = {"wide": 0.20, "medium": 0.35, "close": 0.50}
+WIDE_FRAC = 0.20  # tallest cast member at the wide (zoom 1) scale
+ZOOM = {"wide": 1.0, "medium": 1.6, "close": 2.2}
+SHOT_SIZE_FRAC = {k: round(WIDE_FRAC * z, 4) for k, z in ZOOM.items()}  # nominal tallest-member height per shot size
 
 
 def load_heights(path: Path | str, overrides: dict | None = None) -> dict:

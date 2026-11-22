@@ -9,6 +9,7 @@ Gujarati is never drawn with Pillow (no RAQM): the sheet's subtitles are burned 
 from __future__ import annotations
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -25,6 +26,20 @@ from ..store import load_asset_image, project_dir, rel_path, save_image_asset
 
 # Behaviour → the frame shown on the key frame (the first frame of its motion; PROMPTS §3.8 / server poses.js).
 FIRST_FRAME = {"talk": "talk_a", "laugh": "laugh_a", "bite": "bite_a", "walk_in": "walk_a", "walk_out": "walk_a", "swim": "swim_a", "sink": "swim_a", "tremble": "scared"}
+
+
+# Same rule as server lib/shotplanChecks.js isAquatic.
+AQUATIC = re.compile(r"crocodile|fish|turtle|frog|water|river|swim", re.I)
+ON_LAND = {"walk_in", "walk_out", "hop"}  # an aquatic character doing these is on the bank, not in the water
+
+
+def is_aquatic(ch: dict) -> bool:
+    return (ch.get("heightKey") or "").endswith("Length") or bool(AQUATIC.search(f"{ch.get('key', '')} {ch.get('visualDescription') or ''}"))
+
+
+def in_river(loc: dict, ch: dict, entry: dict) -> bool:
+    """M3 review: an aquatic character in a river location sits IN the river band (swim, talk, bite, idle...)."""
+    return loc.get("band") == "river" and is_aquatic(ch) and (entry.get("behavior") or "idle") not in ON_LAND
 
 
 def key_pose(entry: dict) -> str:
@@ -105,7 +120,7 @@ def build_scene(db, storage, cfg, shot: dict):
         items.append(Item(kind="cast", key=ch["key"], height_key=ch.get("heightKey") or ch["key"], cut=cut, ref_size=ref, frame=name,
                           anchor=c.get("anchor") or "center", facing=c.get("facing") or "right", z=float(c.get("z") or 0),
                           offset=(float(off.get("x") or 0), float(off.get("y") or 0)), behavior=c.get("behavior"), on=c.get("on"),
-                          river=loc.get("band") == "river" and c.get("behavior") in ("swim", "sink")))
+                          river=in_river(loc, ch, c)))
     return project, items, plate, table, sources, warnings
 
 
@@ -126,9 +141,9 @@ def media_keyframe(payload: dict, ctx) -> dict:
         warnings.append("border asset missing")
     mood = MOODS.get(shot.get("mood") or "day", MOODS["day"])
     frame, info = compose_frame(items=items, table=table, shot_size=shot.get("shotSize") or "wide", mood_rgb=mood,
-                                camera=shot.get("camera"), plate=plate, border=border)
+                                camera=shot.get("camera"), plate=plate, border=border, purpose=shot.get("purpose"))
     meta = {"inputsHash": h, "mood": shot.get("mood"), "staging": info["staging"], "placements": info["placements"], "plate": info["plate"],
-            "tallest": info["tallest"], "warnings": warnings, "ms": int((time.perf_counter() - t0) * 1000)}
+            "tallest": info["tallest"], "camera": info["camera"], "warnings": warnings, "ms": int((time.perf_counter() - t0) * 1000)}
     aid = save_image_asset(db, storage, pid, ["frames"], f"{shot['shotId']}-key-{int(time.time() * 1000)}.png", frame,
                            role="keyframe", slot=f"shot:{shot['shotId']}", meta=meta)
     # Only attach the frame if the shot was not edited while composing (a queued job will redo it otherwise).

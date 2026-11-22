@@ -92,4 +92,4 @@ def test_heights_scale_and_overrides():
     assert round(base_px(t, "human", 720)) == 200  # 300 px at 1080 → 200 at 720
     # wide shot, jackal tallest → jackal is 20 % of the frame
     assert round(figure_px(t, "jackal", "wide", "jackal", 1080)) == 216
-    assert round(figure_px(t, "human", "medium", "jackal", 1080)) == round(0.35 * 1080 / 0.7)
+    assert round(figure_px(t, "human", "medium", "jackal", 1080)) == round(0.32 * 1080 / 0.7)

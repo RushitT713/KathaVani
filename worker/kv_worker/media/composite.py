@@ -1,12 +1,21 @@
 """Shot compositor (PRD §4.7, FR-24): one key frame = the shot's first frame, no motion.
 
-wall (texture x mood colour) → plate paint scaled so its ground line sits on the frame's ground row → props + cast
-(anchor, height table x shot size, flip for facing, z-order, mood-coloured outline + shadow) → border.
+wall (texture x mood colour) → plate paint → props + cast (anchor, height table, flip for facing, z-order,
+mood-coloured outline + shadow) → border.
 
-Staging rules (M2 review / M3):
-  caught: a `bite` crocodile's jaw tip is moved onto the hind foot of the figure it holds (z decides who is in front)
-  ride:   an entry with `on: <key>` sits on that carrier's back (its base on the carrier's top edge at the rider's x)
-  eat:    plain placement (jackal `sit` beside the watermelon patch); nothing special here
+Camera (M3 review): the scene is laid out at wide scale; the shot size is a camera zoom on it (heights.ZOOM), plate and
+figures together. The plate's ground line stays the anchor: zooming in lowers it in the frame (GROUND_DROP), so a
+medium/close crop cuts empty wall above, never the ground. The zoom is pulled back until no cast member exceeds
+MAX_CAST_H of the frame height (MAX_CAST_W of its width, for long figures).
+
+Staging rules (M2 review / M3 review):
+  dialogue: two standing characters at 35 % / 65 % of the width, facing each other (walkers/hoppers keep their
+            facing); a single character stays within 40-60 %
+  river:    an aquatic character in a river location stands IN the river band (detected on the plate paint)
+  caught:   a `bite` figure's jaw tip is moved onto the hind foot of the figure it holds and it is drawn in front;
+            with nobody to hold it bites the nearest prop's base (the banyan root, s30)
+  ride:     an entry with `on: <key>` sits on that carrier's back (its base on the carrier's top edge at the rider's x)
+  fit:      props shrink to fit between the borders and move fully inside the frame
 The accent prop (palette "accent") keeps its painted colours: its cut-out is composited as is, never repainted.
 """
 
@@ -20,15 +29,26 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .cutout import PAD, outline_shadow
-from .heights import SHOT_SIZE_FRAC, is_length
+from .heights import WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
+COMPOSITOR_VERSION = 2  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
-RIVER_DROP = 0.05  # swimmers sit this fraction of H below the ground row, in the river band
+DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
+SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
+GROUND_DROP = {"wide": 0.0, "medium": 0.06, "close": 0.10}  # the ground row moves down as the camera zooms in
+MAX_CAST_H, MAX_CAST_W = 0.50, 0.60  # no single character taller than half the frame (or wider than 60 %)
+BORDER_ROWS = (65, 1015)  # inner rows of assets/style/warli-border.png (top/bottom strips only)
+MARGIN = 14  # px kept clear of the border / frame edge
+RIVER_BAND = (0.04, 0.12)  # fallback band (fraction of H below the ground row at zoom 1) without a plate
+RIVER_DEPTH = 0.7  # a swimmer's base sits this far down the river band
 RIDE_SINK = 0.08  # a rider's base sinks this fraction of the carrier's height into its back
 CAUGHT_OVERLAP = 0.06  # the jaw tip reaches this fraction of the held figure's width past its hind foot
+ROOT_OVERLAP = 0.05  # ... or this fraction of a bitten prop's width into its base
+BANK_RISE = 0.35  # a swimmer biting a prop on the bank sits at most this fraction of its height below the prop's base
 PULL_OUT_ZOOM = 0.06  # pull-out starts zoomed in by 6 % x intensity (key frame = first frame)
+NO_FACE_SWAP = {"walk_in", "walk_out", "hop", "jab"}  # moving away / lunging: keep the planned facing
 
 
 @dataclass
@@ -62,38 +82,69 @@ def tallest_key(items: list[Item], values: dict) -> str | None:
     return max(cast, key=lambda i: standing(i.height_key)).height_key
 
 
-def size_factor(item: Item, table: dict, shot_size: str, tallest: str | None, frame_h: int = H) -> float:
-    """Scale for this item's cut-out: height (or width for *Length keys) from the table x shot size."""
+def size_factor(item: Item, table: dict, tallest: str | None, frame_h: int = H) -> float:
+    """Scale for this item's cut-out at the wide (zoom 1) scale: height (or width for *Length keys) from the table."""
     values = table["values"]
     rel = values.get(item.height_key, 1.0)
     if tallest:
         t = values.get(tallest, 1.0)
-        target = rel * SHOT_SIZE_FRAC.get(shot_size, 0.20) * frame_h / (t / 3 if is_length(tallest) else t)
+        target = rel * WIDE_FRAC * frame_h / (t / 3 if is_length(tallest) else t)
     else:
         target = rel * table["basePx"] * frame_h / table["frameH"]
     ref_w, ref_h = item.ref_size
     return target / max(1, ref_w if is_length(item.height_key) else ref_h)
 
 
-def plate_layer(paint: Image.Image, texture: Image.Image, plate_ground_y: float, mood_rgb, ground_row: float, camera: dict) -> tuple[Image.Image, dict]:
-    """Wall x mood colour + paint, scaled so the plate's ground line lands on `ground_row`, cropped at the camera's
-    first frame (pan-right starts at the left edge, pan-left at the right edge, others centred)."""
-    s = max(ground_row / max(1.0, plate_ground_y), W / paint.width)  # never narrower than the frame
-    pw, ph = max(W, round(paint.width * s)), max(1, round(paint.height * s))
-    p = paint.resize((pw, ph), Image.LANCZOS)
-    t = texture.resize((pw, ph), Image.BILINEAR)
-    if ph < H:  # extend the wall downwards (texture edge row, empty paint)
-        t2 = Image.new("L", (pw, H), 128)
-        t2.paste(t, (0, 0))
-        t2.paste(t.crop((0, ph - 1, pw, ph)).resize((pw, H - ph)), (0, ph))
-        p2 = Image.new("RGBA", (pw, H), (0, 0, 0, 0))
-        p2.paste(p, (0, 0))
-        p, t, ph = p2, t2, H
+def inner_rows(border: Image.Image | None) -> tuple[int, int]:
+    """First and last+1 rows between the border's top and bottom strips (rows with no border paint)."""
+    if border is None:
+        return 0, H
+    a = np.asarray(border.convert("RGBA").resize((W, H)).getchannel("A")) > 0
+    free = np.nonzero(~a.any(axis=1))[0]
+    return (int(free.min()), int(free.max()) + 1) if free.size else BORDER_ROWS
+
+
+def river_band(paint: Image.Image, ground_y: float) -> tuple[float, float] | None:
+    """River band rows (plate px) under the ground stroke: the painted wave rows (coverage >= 15 %)."""
+    cov = (np.asarray(paint.getchannel("A")) > 128).mean(axis=1)
+    y, h = int(ground_y), len(cov)
+    while y < h and cov[y] > 0.3:  # skip the ground stroke itself
+        y += 1
+    rows = [r for r in range(y, min(h, y + int(0.4 * h))) if cov[r] >= 0.15]
+    return (float(min(rows)), float(max(rows))) if rows else None
+
+
+def plate_scale(paint: Image.Image, plate_ground_y: float, world_ground: float, zoom: float) -> float:
+    """Wide scale puts the plate's ground line on the world ground row; the camera zoom multiplies it."""
+    return max(world_ground / max(1.0, plate_ground_y) * zoom, W / paint.width)
+
+
+def plate_layer(paint: Image.Image, texture: Image.Image, plate_ground_y: float, mood_rgb, scale: float, ground_row: float,
+                camera: dict) -> tuple[Image.Image, dict]:
+    """Wall x mood colour + paint at `scale`, its ground line on `ground_row`, cropped at the camera's first frame
+    (pan-right starts at the left edge, pan-left at the right edge, others centred). Rows beyond the plate repeat the
+    texture's edge row with no paint."""
+    pw = paint.width * scale
     move = (camera or {}).get("move", "hold")
-    x = 0 if move == "pan-right" else (pw - W) if move == "pan-left" else (pw - W) // 2
-    wall = mood_wall(t.crop((x, 0, x + W, H)), mood_rgb).convert("RGBA")
-    wall.alpha_composite(p.crop((x, 0, x + W, H)))
-    return wall, {"scale": round(s, 4), "plateW": pw, "cropX": int(x)}
+    x = 0.0 if move == "pan-right" else (pw - W) if move == "pan-left" else (pw - W) / 2
+    sx0, sx1 = x / scale, (x + W) / scale
+    sy0 = plate_ground_y - ground_row / scale
+    sy1 = sy0 + H / scale
+    top, bot = max(0, -int(np.floor(sy0))), max(0, int(np.ceil(sy1)) - paint.height)
+    if top or bot:  # pad the source so the crop box lies inside it
+        t2 = Image.new("L", (paint.width, paint.height + top + bot))
+        p2 = Image.new("RGBA", t2.size, (0, 0, 0, 0))
+        t2.paste(texture, (0, top))
+        p2.paste(paint, (0, top))
+        if top:
+            t2.paste(texture.crop((0, 0, paint.width, 1)).resize((paint.width, top)), (0, 0))
+        if bot:
+            t2.paste(texture.crop((0, paint.height - 1, paint.width, paint.height)).resize((paint.width, bot)), (0, top + paint.height))
+        texture, paint, sy0, sy1 = t2, p2, sy0 + top, sy1 + top
+    box = (sx0, sy0, sx1, sy1)
+    wall = mood_wall(texture.resize((W, H), Image.BILINEAR, box=box), mood_rgb).convert("RGBA")
+    wall.alpha_composite(paint.resize((W, H), Image.LANCZOS, box=box))
+    return wall, {"scale": round(scale, 4), "plateW": round(pw), "cropX": round(x)}
 
 
 def figure_alpha(img: Image.Image) -> np.ndarray:
@@ -133,7 +184,8 @@ def jaw_tip_x(alpha: np.ndarray, facing: str) -> int:
 
 
 def hind_foot_x(alpha: np.ndarray, facing: str) -> int:
-    """Back-most opaque column in the bottom 12 % of the figure (its hind foot), relative to its left edge."""
+    """Back-most opaque column in the bottom 12 % of the figure (its hind foot), relative to its left edge.
+    For a prop seen from a biter facing `facing`, that is the near side of its base."""
     h = alpha.shape[0]
     low = alpha[int(h * 0.88):]
     cols = np.nonzero(low.any(axis=0))[0]
@@ -151,43 +203,115 @@ def back_top_y(alpha: np.ndarray, x: int, half_window: int) -> int | None:
     return int(rows.min()) if rows.size else None
 
 
+def _fig_wh(item: Item, f: float) -> tuple[float, float]:
+    return item.cut.width * f, item.cut.height * f
+
+
+def _set_facing(item: Item, facing: str, mood_rgb) -> None:
+    if item.facing != facing:
+        item.facing = facing
+        item.placed["spr"], item.placed["alpha"] = _sprite(item, item.placed["f"], mood_rgb)
+
+
 def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, camera: dict | None = None,
-                  plate: dict | None = None, border: Image.Image | None = None) -> tuple[Image.Image, dict]:
+                  plate: dict | None = None, border: Image.Image | None = None, purpose: str | None = None) -> tuple[Image.Image, dict]:
     """plate: {paint, texture, groundY} (plate pixel coords) or None (plain mood wall).
-    Returns (1920x1080 RGB key frame, info with every placement and the staging rules applied)."""
-    ground = table.get("groundLine", 0.70) * H
+    Returns (1920x1080 RGB key frame, info with every placement, the camera and the staging rules applied)."""
+    world_ground = table.get("groundLine", 0.70) * H
     camera = camera or {"move": "hold", "intensity": 1}
+    staging: list[str] = []
+    in_top, in_bot = inner_rows(border)
+    in_top, in_bot = in_top + MARGIN, in_bot - MARGIN
+
+    # 1. camera zoom = the shot size, pulled back until no cast member exceeds half the frame
+    tallest = tallest_key(items, table["values"])
+    f1 = {id(it): size_factor(it, table, tallest) for it in items}
+    zoom = ZOOM.get(shot_size, 1.0)
+    for it in items:
+        if it.kind != "cast":
+            continue
+        w1, h1 = _fig_wh(it, f1[id(it)])
+        cap = min(MAX_CAST_H * H / max(1.0, h1), MAX_CAST_W * W / max(1.0, w1))
+        if cap < zoom:
+            staging.append(f"camera: zoom {zoom:.2f} → {cap:.2f} ({it.key} capped at {MAX_CAST_H:.0%} height / {MAX_CAST_W:.0%} width)")
+            zoom = cap
+
+    # 2. ground row: lower as the camera moves in (cuts empty wall above); a river band in use stays on screen
+    ground = world_ground + (GROUND_DROP.get(shot_size, 0.0) * H if zoom > 1.0 else 0.0)
+    scale = plate_scale(plate["paint"], plate["groundY"], world_ground, zoom) if plate else None
+    band = None
+    if any(it.river for it in items):
+        rb = river_band(plate["paint"], plate["groundY"]) if plate else None
+        band = ((rb[0] - plate["groundY"]) * scale, (rb[1] - plate["groundY"]) * scale) if rb else (RIVER_BAND[0] * H * zoom, RIVER_BAND[1] * H * zoom)
+        ground = min(ground, in_bot - band[1])
+    ground = min(ground, in_bot)
+
     if plate:
-        frame, pinfo = plate_layer(plate["paint"], plate["texture"], plate["groundY"], mood_rgb, ground, camera)
+        frame, pinfo = plate_layer(plate["paint"], plate["texture"], plate["groundY"], mood_rgb, scale, ground, camera)
     else:
         frame, pinfo = Image.new("RGBA", (W, H), tuple(mood_rgb) + (255,)), {"plain": True}
 
-    tallest = tallest_key(items, table["values"])
-    staging: list[str] = []
+    # 3. size + base; a prop too big for the room between the border and the ground row shrinks on its own
+    room_h, room_w = ground - in_top, W - 2 * MARGIN
     for it in items:
-        f = size_factor(it, table, shot_size, tallest)
+        f = f1[id(it)] * zoom
+        if it.kind == "prop":
+            w, h = _fig_wh(it, f)
+            fit = min(1.0, room_h / max(1.0, h), room_w / max(1.0, w))
+            if fit < 0.999:
+                staging.append(f"fit: {it.key} x{fit:.2f} to stay inside the border")
+                f *= fit
         spr, alpha = _sprite(it, f, mood_rgb)
-        base = ground + it.offset[1] + (RIVER_DROP * H if it.river else 0)
+        base = ground + it.offset[1] + (band[0] + RIVER_DEPTH * (band[1] - band[0]) if it.river else 0)
         it.placed = {"f": f, "spr": spr, "alpha": alpha, "fig": (alpha.shape[1], alpha.shape[0]), "cx": ANCHOR_X.get(it.anchor, 0.5) * W + it.offset[0], "base": base}
+        if it.river:
+            staging.append(f"river: {it.key} in the river band")
 
-    # caught: a biting figure's jaw tip onto the hind foot of the held figure
+    # 4. dialogue staging (biters and riders are placed by their own rules)
     biters = [i for i in items if i.kind == "cast" and i.behavior == "bite"]
-    held = [i for i in items if i.kind == "cast" and i.behavior in ("tremble", "talk", "idle", "laugh") and i.on is None and i not in biters]
-    for b in biters:
-        if not held:
-            break
-        target = min(held, key=lambda h: abs(h.placed["cx"] - b.placed["cx"]))
-        tp = target.placed
-        t_left = tp["cx"] - tp["fig"][0] / 2
-        foot = t_left + hind_foot_x(tp["alpha"], target.facing)
-        reach = CAUGHT_OVERLAP * tp["fig"][0] * (1 if target.facing == "right" else -1)
-        bp = b.placed
-        tip_rel = jaw_tip_x(bp["alpha"], b.facing)
-        b_left = foot + reach - tip_rel
-        bp["cx"] = b_left + bp["fig"][0] / 2 + b.offset[0]
-        staging.append(f"caught: {b.key} jaw on {target.key} hind foot (z {b.z} vs {target.z})")
+    standing = [i for i in items if i.kind == "cast" and i.on is None and i not in biters]
+    if purpose == "dialogue" and not biters:
+        if len(standing) == 2:
+            pair = sorted(standing, key=lambda i: (i.placed["cx"], items.index(i)))
+            for it, x, face in zip(pair, DIALOGUE_X, ("right", "left")):
+                it.placed["cx"] = x * W + it.offset[0]
+                if it.behavior not in NO_FACE_SWAP:
+                    _set_facing(it, face, mood_rgb)
+            staging.append(f"dialogue: {pair[0].key} {DIALOGUE_X[0]:.0%} / {pair[1].key} {DIALOGUE_X[1]:.0%}")
+        elif len(standing) == 1:
+            it = standing[0]
+            cx = min(max(it.placed["cx"], SINGLE_X[0] * W), SINGLE_X[1] * W)
+            if abs(cx - it.placed["cx"]) >= 1:
+                staging.append(f"single: {it.key} at {cx / W:.0%}")
+            it.placed["cx"] = cx
 
-    # ride: rider base on the carrier's back, drawn just above the carrier
+    # 5. caught: a biting figure's jaw tip onto the hind foot of the held figure (or the nearest prop's base); in front
+    held = [i for i in standing if i.behavior in ("tremble", "talk", "idle", "laugh")]
+    props = [i for i in items if i.kind == "prop"]
+    for b in biters:
+        bp = b.placed
+        if held:
+            target = min(held, key=lambda h: abs(h.placed["cx"] - bp["cx"]))
+            tp = target.placed
+            foot = tp["cx"] - tp["fig"][0] / 2 + hind_foot_x(tp["alpha"], target.facing)
+            reach = CAUGHT_OVERLAP * tp["fig"][0] * (1 if target.facing == "right" else -1)
+            what = "hind foot"
+        elif props:
+            target = min(props, key=lambda h: abs(h.placed["cx"] - bp["cx"]))
+            tp = target.placed
+            _set_facing(b, "right" if tp["cx"] >= bp["cx"] else "left", mood_rgb)
+            foot = tp["cx"] - tp["fig"][0] / 2 + hind_foot_x(tp["alpha"], b.facing)  # near side of its base
+            reach = ROOT_OVERLAP * tp["fig"][0] * (1 if b.facing == "right" else -1)
+            bp["base"] = min(bp["base"], tp["base"] + BANK_RISE * bp["fig"][1])  # a swimmer rises to the bank to bite
+            what = "base"
+        else:
+            continue
+        b_left = foot + reach - jaw_tip_x(bp["alpha"], b.facing)
+        bp["cx"] = b_left + bp["fig"][0] / 2 + b.offset[0]
+        b.z = max(b.z, target.z + 0.5)
+        staging.append(f"caught: {b.key} jaw on {target.key} {what}, in front (z {b.z} vs {target.z})")
+
+    # 6. ride: rider base on the carrier's back, drawn just above the carrier
     for r in [i for i in items if i.on]:
         carrier = next((c for c in items if c.kind == "cast" and c.key == r.on), None)
         if not carrier:
@@ -201,6 +325,15 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
         r.placed["base"] = back + RIDE_SINK * cp["fig"][1] + r.offset[1]
         r.z = max(r.z, carrier.z + 0.5)
         staging.append(f"ride: {r.key} on {carrier.key}")
+
+    # 7. props fully inside the frame horizontally (their height already fits above the ground row)
+    for it in props:
+        p = it.placed
+        x0, x1 = p["cx"] - p["fig"][0] / 2, p["cx"] + p["fig"][0] / 2
+        shift = max(0.0, MARGIN - x0) - max(0.0, x1 - (W - MARGIN))
+        if abs(shift) >= 1:
+            p["cx"] += shift
+            staging.append(f"fit: {it.key} moved {shift:+.0f} px inside the frame")
 
     order = sorted(range(len(items)), key=lambda k: (items[k].z, 0 if items[k].kind == "prop" else 1, k))
     placements = []
@@ -217,11 +350,13 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
         frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W - cw) // 2 + cw, (H - ch) // 2 + ch)).resize((W, H), Image.LANCZOS)
     if border is not None:
         frame.alpha_composite(border.convert("RGBA").resize((W, H)) if border.size != (W, H) else border.convert("RGBA"))
-    return frame.convert("RGB"), {"plate": pinfo, "tallest": tallest, "groundRow": round(ground, 1), "staging": staging, "placements": placements}
+    cam = {"zoom": round(zoom, 3), "groundRow": round(ground, 1), "riverBand": [round(ground + b) for b in band] if band else None}
+    return frame.convert("RGB"), {"plate": pinfo, "camera": cam, "tallest": tallest, "groundRow": round(ground, 1), "staging": staging, "placements": placements}
 
 
 def inputs_hash(shot: dict, sources: dict, table: dict, accent: str | None) -> str:
-    """Hash of everything a key frame depends on (shot composition fields + source asset ids + heights + accent)."""
-    keys = ["locationKey", "shotSize", "mood", "props", "cast", "camera"]
-    doc = {"shot": {k: shot.get(k) for k in keys}, "sources": sources, "heights": table, "accent": accent}
+    """Hash of everything a key frame depends on (compositor version + shot composition fields + source asset ids +
+    heights + accent)."""
+    keys = ["purpose", "locationKey", "shotSize", "mood", "props", "cast", "camera"]
+    doc = {"v": COMPOSITOR_VERSION, "shot": {k: shot.get(k) for k in keys}, "sources": sources, "heights": table, "accent": accent}
     return hashlib.sha1(json.dumps(doc, sort_keys=True, default=str).encode("utf-8")).hexdigest()
