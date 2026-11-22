@@ -8,7 +8,7 @@ Local studio that turns Gujarati stories into 2–4 min illustrated, voiced, sub
 ## Stack
 - `client/` React 19 + Vite 8 + react-router 7, plain CSS (tokens in `client/src/styles/dashboard.css`), @tanstack/react-query. JavaScript (no TS).
 - `server/` Node 20+, Express 5, Mongoose 8, zod, multer, `@google/genai`. ESM JavaScript.
-- `worker/` Python 3.11 venv: pymongo, numpy, pillow, rembg, python-dotenv. FFmpeg (gyan.dev full build) on PATH.
+- `worker/` Python 3.11 venv: pymongo, numpy, pillow, rembg (manual uploads only), python-dotenv. FFmpeg (gyan.dev full build) on PATH.
 - MongoDB local `mongodb://127.0.0.1:27017/kathavani`.
 - OS: **Windows 11**, RTX 3050 4 GB. Use `path`/`pathlib`; no bash-only scripts; no hard-coded `/` paths.
 
@@ -34,10 +34,14 @@ npm --prefix client run build && npm --prefix client run lint
 - Secrets only in `server/.env` and `worker/.env`. Never send keys to the client, never log them.
 
 ## Visual rules (non-negotiable)
-- Style = "Ornamental Folk" preset (PROMPTS §1). Match the *treatment* of the reference art, never its compositions.
-- Generated images never contain borders or text; the border is overlaid at render time.
-- One character per generation (sheets and poses), always facing right; the compositor flips. Full-scene generation only for `interaction.needed` shots.
-- The style reference image must contain no characters or animals.
+- Style = **Warli** preset (PROMPTS §1, the S1e STYLE_CORE): white geometric figures on a flat mud wall. Ornamental Folk is retired: available only via manual upload.
+- Every image is generated on the day wall `#8B4A2B`. Mood wall colours (day `#8B4A2B`, drama `#5B1A12`, night `#1F3557`), paint `#F3EDE2` and the story's ONE accent (ochre/saffron) are applied at render time (paint/texture split), never generated.
+- Generated images never contain borders, text or symbols; the border `assets/style/warli-border.png` is overlaid at render time.
+- One character or prop per generation, side profile facing right; the compositor flips. Characters = pose pairs (`talk_a/b`, `walk_a/b`, `swim_a/b`…; the `_b` is an edit of the `_a`) + singles (`scared`, `happy`, `sad`, `angry`, `sit`).
+- Plates = ground line + river/field band + minimal grass only. Huts, trees, wells, carts… are props, scaled by `assets/style/warli-heights.json` and the shot size.
+- Cut-out = brightness alpha + 3 px dark outline + soft shadow (rembg only for non-wall uploads).
+- Camera holds during dialogue; it pans/pushes only on establishing, travel and transition shots. Motion is stepped (6–8 fps pose swaps), never tweened between poses.
+- No style reference image is used; any future one must contain no characters or animals.
 
 ## Code conventions
 - Small modules; named exports; async/await; no `any`-style JSON blobs without zod schemas.

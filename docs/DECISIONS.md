@@ -159,3 +159,15 @@ Scripts: `scripts/spikes/s1e/{input.json,generate.mjs,border.py,compose.py,motio
 - The prompt can't place the ground line reliably (55 % vs 80 % asked). Detect it, as here, and scale to it.
 - Klein still ignores "no figures" on plates sometimes (1 of 2). Plates need a check (judge or human) and a retry.
 - Minor: some orange-tinted grass where the plate paint is semi-transparent; the banyan's own ground stroke should be cropped before placing.
+
+### 2026-11-22 — Docs updated for Warli (S1d/S1e adopted)
+Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules"); no app code changed. The S1e "Adopt" list above is accepted.
+- **Style:** Warli is the visual identity; PROMPTS §1 holds the S1e STYLE_CORE, CHARACTER_FRAME, PAIR_NOTE and the AVOID texts. **Ornamental Folk is retired: available only via manual upload.** No style reference image (the swatch was Ornamental-specific).
+- **Palette:** mood walls day `#8B4A2B` / drama `#5B1A12` / night `#1F3557`, paint `#F3EDE2`, ONE accent per story (ochre `#D9A441` or saffron `#E07A2E`). Every image is generated on the day wall; the wall colour is a render-time parameter (paint/texture split). Locations lose their time-of-day variants: one plate per location.
+- **Asset model:** characters = pose pairs (`talk`, `walk`, `swim`, `run`; `_b` made by editing `_a`, shared crop box) + singles (`scared`, `happy`, `sad`, `angry`, `sit`); `talk_a` is the idle frame. Props (hut, tree, well, cart, melon patch…) are separate cut-outs placed by anchor and sized by `warli-heights.json` (resolves the S1e scale conflict). Plates = ground line + river/field band + minimal grass, prompt says "no symbols, no letters, no pattern band".
+- **Cut-out:** brightness alpha + 3 px dark outline + soft shadow replaces rembg and the colour key; rembg stays for non-wall manual uploads.
+- **Shot plan:** adds `purpose`, `shotSize` (wide/medium/close ≈ 20/35/50 % of the frame for the tallest cast member), `mood`, `props[]`, per-cast `behavior`; `cast.scale`, `variant` and the `tilt-up` move are dropped. Camera holds during dialogue (validated in code); pans/pushes only on establishing/travel/transition shots, with plate, props and cast in world space (resolves the S1e glide).
+- **Motion (FR-27 replaced):** stepped 6–8 fps pose swaps, behaviour presets, RMS speaker bob + dotted sound arc, still non-speakers (idle breath dropped), procedural ambients, mood crossfades, draw-on/pop-in reveals; formations P1.
+- **Judge:** Warli checklist (white-only paint, geometric construction, letters/glyphs, extra figures, pair match, plate empty, signature features); the S1b style checks and `costume[]` are dropped.
+- **Cost:** measured 4B costs (1024² 109.6 n, 1024×512 52–57 n, prop 104 n, plate 2048×768 208.4 n) → ≈ 5,300–6,800 n per video with retries, inside one UTC day.
+- **Not changed yet (M2 work):** `server/src/prompts/*` still hold the Ornamental Folk texts, and `judge-checklist.md` / `JudgeChecklistSchema` still have the S1b fields.

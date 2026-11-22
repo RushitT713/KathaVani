@@ -27,8 +27,9 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
   Record neurons used, time and judge scores. Save a side-by-side contact sheet.
   **Decision:** Klein 4B / 9B / manual for sheets; same for poses and plates. Write the decision into `docs/DECISIONS.md`.
 - [x] **S1b Style fidelity retest ⚠** — `scripts/spikes/s1b/`, 4B only, ≤ 3,000 neurons: style swatch from the refs; STYLE_CORE / STYLE_CHARACTER split; jackal identity ref + sheet + talk/scared/run with full costume tokens; 2 full-bleed river plates + frame detector; checklist judge (re-judge S1: should fail most); S1 vs S1b contact sheet; DECISIONS + PROMPTS updated. Subtitle box style. *Done (1,243 n): plates fixed; sheet copies the identity crop. Reviewed by Rushit 2026-11-21.*
-- [ ] **Style shootout ⚠ (blocks M2 image generation; M1 can proceed)** — the Ornamental Folk style is retired for automation (DECISIONS "M0 accepted"). Pick a new house style before M2.
-  - [x] **S1d run** — `scripts/spikes/s1d/` (Tholu Bommalata vs Warli, 4B only, cap 2,200): 18 images, 1,959.92 n; cut-outs, one composited 1080p test frame per style with an ASS Gujarati subtitle, contact sheets. *Outputs ready: `storage/spikes/s1d/`. Awaiting Rushit's style decision (DECISIONS "S1d").*
+- [x] **Style shootout ⚠** — the Ornamental Folk style is retired for automation (DECISIONS "M0 accepted"). *Decided 2026-11-22 (Rushit): **Warli**.*
+  - [x] **S1d run** — `scripts/spikes/s1d/` (Tholu Bommalata vs Warli, 4B only, cap 2,200): 18 images, 1,959.92 n; cut-outs, one composited 1080p test frame per style with an ASS Gujarati subtitle, contact sheets. Outputs: `storage/spikes/s1d/`.
+  - [x] **S1e Warli refinement + motion test** — `scripts/spikes/s1e/` (11 images, 1,235.89 n): pose pairs by editing `_a`, brightness cut-out + outline + shadow, plate paint/texture split, procedural border, height table, 10 s motion test. Outputs: `storage/spikes/s1e/`, `assets/style/warli-border.png`, `assets/style/warli-heights.json`. Docs updated for Warli (PRD v1.1, PROMPTS §1–§6).
 - [x] **S2 Gemini TTS** — narrator + 2 characters, 1 line each, using the env model ID. Note the free-tier limits hit (RPM/RPD) in `DECISIONS.md`.
 - [x] **S3 Gujarati render test ⚠** — FFmpeg ASS burn-in of the test line `ક્ષમા, જ્ઞાન, શ્રદ્ધા, બુદ્ધિ, કાર્ય — શિયાળભાઈ!` with Noto Sans Gujarati over a plate; check the conjuncts visually. Also `rembg` on one pose (check outlines and jewellery survive).
 
@@ -38,9 +39,9 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 ---
 
 ## M1 — Projects, Source, Screenplay · Sun 22 Nov
-- [ ] P0 Models: Project, Asset, Settings, StylePreset (seed the Ornamental Folk preset from PROMPTS §1)
+- [ ] P0 Models: Project (incl. `style.accent`), Asset, Settings, StylePreset (seed the **Warli** preset from PROMPTS §1: STYLE_CORE, CHARACTER_FRAME, PAIR_NOTE, AVOID, AVOID_PLATE, palette, border + heights paths)
 - [ ] P0 Gemini text provider: structured output + zod + retry-once-on-invalid + 429 backoff + usage counter
-- [ ] P0 Prompt templates in `server/src/prompts/` (PROMPTS §3.1–3.7)
+- [ ] P0 Prompt templates in `server/src/prompts/` (PROMPTS §3.1–3.7; §3.3 analyse asks for Warli `signatureFeatures`, `heightKey`/`relHeight`, prop list, location band, `suggestedAccent`)
 - [ ] P0 Projects list page + create dialog (routes per PRD §9)
 - [ ] P0 Workspace shell: stage rail (gate states), jobs/usage drawer, react-query polling
 - [ ] P0 Stage 1 Source: paste editor; page upload → OCR job → page review → cleanup diff → metadata form → **G1**
@@ -52,49 +53,54 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 ---
 
 ## M2 — Shot plan, Cast & World · Mon 23 Nov
-- [ ] P0 Models: Character, Location, Shot
-- [ ] P0 Shot plan job (PROMPTS §3.8) + shot plan table (editable)
-- [ ] P0 Manifest derivation + neuron cost estimator + "budget left today" banner
-- [ ] P0 Cloudflare provider: multipart refs, seed, size, neuron accounting, 429/limit handling → pause batch
-- [ ] P0 Judge (PROMPTS §6) with auto-retry ≤ 2, keep best
-- [ ] P0 Character cards: sheet → approve → poses (from manifest) → cut-out job (py rembg) → checkerboard preview → approve
-- [ ] P0 Location cards: plate generation per variant → approve
-- [ ] P0 Every slot: Regenerate (+note) · Upload · Copy prompt (PROMPTS §2.6) · Approve
+- [ ] P0 Models: Character (pairs/singles, `cropBox`, height), Location (band, plate paint/texture, `groundLine`), **Prop**, Shot (PRD §8.2)
+- [ ] P0 Warli image templates in `server/src/prompts/` (PROMPTS §1–§2: sheet, `_a`/single, `_b` pair edit, prop, plate); retire the Ornamental Folk templates from the pipeline (keep the files for manual-upload reference)
+- [ ] P0 Shot plan job (PROMPTS §3.8: `purpose`, `shotSize`, `mood`, `props[]`, per-cast `behavior`) + zod checks (dialogue shots → `camera.move = hold`; poses/behaviours/props only from the lists) + shot plan table (editable)
+- [ ] P0 Manifest derivation (behaviour → pairs/singles, props, one plate per location) + neuron cost estimator (PROMPTS §5 measured costs) + "budget left today" banner
+- [ ] P0 Cloudflare provider: multipart refs, seed, size (2048×768 plates, 1024×512 long animals), neuron accounting, 429/limit handling → pause batch
+- [ ] P0 Warli checklist judge (PROMPTS §6: white-only paint, geometric construction, no letters/glyphs, no extra figures, pair match, plate empty) with auto-retry ≤ 2, keep best
+- [ ] P0 Worker `cutout.py`: brightness alpha + paint #F3EDE2 × brush texture + 3 px dark outline + soft shadow; shared crop box per pair; prop ground-stroke crop; rembg only for non-wall uploads
+- [ ] P0 Worker `plate.py`: frame detector with the wall-margin rule, ground-line detection, paint alpha + wall texture split
+- [ ] P0 Character cards: sheet (2 seeds) → approve → `_a` frames + singles → approve → `_b` frames → cut-outs → wall-coloured preview with A/B flip → approve
+- [ ] P0 Prop cards and location cards (one plate each, mood-colour preview) → approve; height table editable at G3
+- [ ] P0 Every slot: Regenerate (+note) · Upload · Copy prompt (PROMPTS §2.8) · Approve
 - [ ] P0 Voice bible on character cards + global narrator in Settings; Audition job (Gemini TTS)
-- [ ] P1 Interaction keyframes (PROMPTS §2.5)
-- [ ] P0 **G3** validation (all manifest items approved)
+- [ ] P1 Interactions (PROMPTS §2.6: two figures on the plain wall, cut out)
+- [ ] P0 **G3** validation (all manifest items approved: sheets, frames, props, plates)
 
-**Accept M2:** For Jackal & Crocodile, all characters/poses/plates are approved (generated or uploaded); the cost banner matches the actual neurons (±15%); a failed generation can be retried or replaced by upload without breaking state.
+**Accept M2:** For Jackal & Crocodile, every character's sheet, pairs and singles, every prop and every plate is approved (generated or uploaded); each pair flips A/B without visible jitter; the cost banner matches the actual neurons (±15%); a failed generation can be retried or replaced by upload without breaking state.
 
-> ⚠ Neuron budget: start sheet/plate generation in the morning; continue poses after the 05:30 IST reset if needed. Use the manual fallback rather than waiting.
+> Neuron budget: one video ≈ 5,300–6,800 n with retries (PROMPTS §5), inside one day's 10k. Use the manual fallback rather than waiting.
 
 ---
 
 ## M3 — Voices & Storyboard · Tue 24 Nov
 - [ ] P0 Voice batch job: all missing/stale lines, throttled, cached by hash, resumable on quota
-- [ ] P0 Audio post (py): trim silence, normalise, duration → LineAudio
+- [ ] P0 Audio post (py): trim silence, normalise, duration, per-frame RMS envelope (24 fps) → LineAudio
 - [ ] P0 Shot durations from audio (PRD FR-23)
-- [ ] P0 Compositor (py `composite.py`): plate (cover-fit to 1920×902 content area + overscan) + cut-outs (anchor/scale/flip/z/offset) + paper grain + border → key frame PNG
-- [ ] P0 Storyboard grid + shot drawer (pose swap, placement controls, camera/transition, voice regenerate with note, upload replacement)
+- [ ] P0 Compositor (py `composite.py`): wall texture × mood colour → plate paint scaled to its ground line → props → cast (anchor, height table × `shotSize`, flip, z, offset, outline + shadow) → border → key frame PNG
+- [ ] P0 Storyboard grid + shot drawer (behaviour/pose swap, shot size, mood, props, placement controls, camera/transition, voice regenerate with note, upload replacement)
 - [ ] P0 Animatic player in the browser (frames + line audio in sequence)
 - [ ] P0 **G4**
 
-**Accept M3:** The full storyboard of video #1 plays as an animatic with correct voices; changing one line's text regenerates only that line's audio and updates its shot's duration.
+**Accept M3:** The full storyboard of video #1 plays as an animatic with correct voices; changing one line's text regenerates only that line's audio and updates its shot's duration; changing a shot's mood recolours its frame without any image generation.
 
 ---
 
 ## M4 — Renderer & Export · Wed 25 Nov
-- [ ] P0 `render.py`: per-frame composition (numpy/Pillow) → FFmpeg stdin (rawvideo rgb24) → H.264. Camera moves with easing; parallax (plate 0.6×, characters 1.0×); idle breath; speak-bob from the RMS envelope (PRD FR-27)
+- [ ] P0 `motion.py` + `render.py` (PRD FR-27): per-frame composition (numpy/Pillow) → FFmpeg stdin (rawvideo rgb24) → H.264. Stepped pose swaps at 6–8 fps; behaviour presets (idle, talk, walk_in, walk_out, hop, tremble, sink, jab, swim); speaker RMS bob + pulsing dotted sound arc (accent), non-speakers still; camera hold in dialogue, eased pan/push on establishing/travel/transition shots in world space
+- [ ] P0 Procedural ambients: river flow, V-birds, sun rotation, tree sway, fire flicker (accent colour)
+- [ ] P0 Mood wall-colour crossfades (~1 s) and scene-start reveals (draw-on plate/props, pop-in cast)
 - [ ] P0 Transitions (cut, dissolve 12f, dip-black 16f); global fade in/out
 - [ ] P0 Title card + end card (Noto Serif Gujarati)
-- [ ] P0 Subtitles: generate ASS from line timings (2-line wrap, bottom inside the border) → burn in; write `.srt`
+- [ ] P0 Subtitles: generate ASS from line timings (2-line wrap, split at sentence punctuation snapped to the quietest frame, bottom inside the border) → burn in; write `.srt`
 - [ ] P0 Audio mix (`audio.py`): voices at offsets, ambience beds by tag with ducking, SFX cues, loudness −14 LUFS / −1 dBTP (ffmpeg `loudnorm` two-pass)
 - [ ] P0 Preview (720p) and final (1080p) modes; progress + ETA in the job
 - [ ] P0 Export: video.mp4, subtitles.gu.srt, thumbnail.jpg (hero frame + Gujarati title **rendered via ASS/FFmpeg — never Pillow text, no RAQM**), youtube.txt (PROMPTS §7)
 - [ ] P0 Stage 5 UI + **G5**
-- [ ] P1 Procedural particles per ambience tag (rain, dust, fireflies, water shimmer)
+- [ ] P1 Formations (repeat a cut-out in circles/lines)
 
-**Accept M4:** A 3-min 1080p render finishes in ≤ 10 min on the G15; subtitles are in sync (±150 ms) and conjuncts are correct; the audio has no clipping and measures about −14 LUFS.
+**Accept M4:** A 3-min 1080p render finishes in ≤ 10 min on the G15 (S1e: 10 s at 720p in 22.5 s); subtitles are in sync (±150 ms) and conjuncts are correct; the audio has no clipping and measures about −14 LUFS; pairs swap without jitter and only the speaker moves during dialogue.
 
 ---
 
@@ -117,9 +123,10 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 
 ## Cut list (if behind, drop in this order)
 1. Video #2 live run → show the recorded run instead
-2. Interaction keyframes → stage the moment with two cut-outs close together
-3. Speak-bob → idle breath only
-4. OCR → paste only (keep the button with "coming soon")
-5. Judge auto-retry → judge score display only
-6. Dissolve transitions → cuts + fades only
-**Never cut:** approval gates, manual upload fallback, character sheet → pose consistency flow, subtitles, export package.
+2. Interactions → stage the moment with two cut-outs close together
+3. Ambients beyond river + sun, draw-on reveals → pop-in only
+4. Behaviour presets → idle, talk, walk_in/out only (talk keeps the RMS swap; the sound arc can go)
+5. OCR → paste only (keep the button with "coming soon")
+6. Judge auto-retry → judge result display only
+7. Dissolve transitions → cuts + fades only
+**Never cut:** approval gates, manual upload fallback, character sheet → pose pair consistency flow, cut-out outline/shadow, subtitles, export package.

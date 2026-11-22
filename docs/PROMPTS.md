@@ -6,96 +6,135 @@ Model IDs are env-configurable. Claude Code must check the current Gemini API do
 
 ---
 
-## 1. Style preset — "Ornamental Folk" (seed into `StylePreset`)
+## 1. Style preset — "Warli" (seed into `StylePreset`)
 
-Split in S1b (the single STYLE_BLOCK invited figures into backgrounds and read as a Western cartoon). Templates: `style-core.md`, `style-character.md`, `avoid.md`, `avoid-plate.md`, `swatch-note.md`, `identity-note.md`.
+Chosen in S1d, refined in S1e (DECISIONS). The prompt texts below are the S1e texts (`scripts/spikes/s1e/input.json`), proven on Klein 4B.
+**Ornamental Folk is retired: available only via manual upload.** Its templates (`style-character.md`, `swatch-note.md`, `identity-note.md`, `image-style-plate.md`) and `assets/style/style-swatch.png` are not used by the Warli pipeline. **Warli uses no style reference image:** STYLE_CORE alone carries the style. Any future style reference must contain no characters or animals.
+
+Templates: `style-core.md`, `character-frame.md`, `pair-note.md`, `avoid.md`, `avoid-plate.md`.
 ```
-STYLE_CORE (every image; the ONLY style text for plates and style images):
-Indian folk painting with a Pattachitra-Kalamkari treatment, mineral pigment on handmade paper. Thick black outlines around every shape. Flat, saturated pigment fills: no soft shading, no gradients, no airbrush, no lighting effects. Palette: terracotta red, ochre gold, indigo blue, leaf green, cream. Dense white and yellow dot stippling covers every surface: foliage, tree bark, water, ground, sky and cloth. Thick ornamental fills: swirl clouds, scalloped and veined leaves, white wavy water lines, patterned ground. Visible paper grain. Not a Western cartoon, not cel-shaded, not a children's-book vector illustration.
+STYLE_CORE (every generated image):
+Warli tribal painting: solid white pigment figures on a flat mud wall. Figures built from geometric shapes: circle head, two solid white triangles joined at the tips for the torso, thin stick limbs. Large animals have patterned bodies (crosshatch, dots, zigzag lines inside a white outline). Only white paint, slightly uneven hand-painted brush texture, flat, no perspective, no shading, no gradients, no text, no border, no frame. Animals may have a simple profile eye and mouth.
 
-STYLE_CHARACTER (sheets, poses, interactions only):
-Folk-painting faces: a large almond eye with heavy black liner, a strong profile, expressive mouth. Ornamental jewellery: pearl strings, bead necklaces, gold hoops, bangles. Clothing carries textile patterns: white dots, concentric circles, striped borders.
+CHARACTER_FRAME (sheets, pose frames):
+Plain flat terracotta mud wall background (#8B4A2B) with nothing else on it. Exactly one figure, full body, centred, side profile facing right.
 
-AVOID (characters; Klein has no negative prompt):
-No border, no frame, no decorative edge, no text, no letters, no watermark, no signature. No photorealism, no 3D render, no gradients on characters, no anime style.
+PAIR_NOTE (every _b frame; image 1 = its _a frame):
+Image 1 is this exact figure. Keep the same figure, same size, same position, same proportions, same pattern and same brush texture; change only {{pair.change}}
 
-AVOID_PLATE (plates/style images — never says "frame" or "panel"):
-No margins, no border band, no blank edges, no text, no letters, no watermark, no signature. No photorealism, no 3D render.
+AVOID (characters, props; Klein has no negative prompt):
+No border, no frame, no text, no letters, no symbols, no watermark, no shadow, no other figures.
+
+AVOID_PLATE (plates; never says "panel"):
+No frame, no margins, no huts, no trees, no people, no human figures, no stick figures, no animals, no birds, no symbols, no letters, no pattern band.
 ```
 
-**Style reference = `assets/style/style-swatch.png`**: a 2×2 grid of character-free crops from `assets/style/refs` (banyan foliage, river water, sky + swirl clouds, textile; boxes in `scripts/spikes/s1b/input.json`). It replaces the generated style plate. Passed with SWATCH_NOTE: *"Image N is a swatch of painting texture only (four tiles). Copy its dot stippling, outline weight and flat pigment; do not copy its tiles, layout or objects."*
+### 1.1 Palette (render-time, never in prompts except the generation wall #8B4A2B)
+| Token | Hex | Use |
+|---|---|---|
+| `wall.day` | `#8B4A2B` terracotta | default mood; also the wall every image is generated on |
+| `wall.drama` | `#5B1A12` maroon | danger, betrayal, climax |
+| `wall.night` | `#1F3557` indigo | night, sleep, secrecy |
+| `paint` | `#F3EDE2` | every figure, prop and plate stroke (set by the cut-out, not trusted from the image) |
+| `accent` | ochre `#D9A441` or saffron `#E07A2E` | **ONE per story** (`Project.style.accent`): sun, fire, lamp, sound arc. Only procedural elements use it; generated images stay white-only. |
 
-**Identity reference (optional, sheets only):** a cut-out of an existing character on flat cream, passed with IDENTITY_NOTE. ⚠ S1b: Klein copies it almost verbatim (pose, cut-out edges); see DECISIONS before relying on it.
+### 1.2 Scale table — `assets/style/warli-heights.json`
+Heights relative to a human (`human: 1.0` = `basePx` 300 at `frameH` 1080): `jackal 0.7`, `crocodileLength 1.1` (a width), `hut 1.3`, `tree 2.2`. `groundLine 0.70` = the frame row (fraction of height) where every base stands in a wide shot. New characters/props add a key here (the analyse step proposes `heightKey` + value; the user confirms at G3).
+
+### 1.3 Border — `assets/style/warli-border.png`
+Procedural (S1e `border.py`): 1920×1080 RGBA, 64 px top and bottom bands, dark-wall fill, alternating triangles with dots, thin rules, centre alpha 0. Overlaid at render time; never generated.
 
 ---
 
-## 2. Image prompt templates (Cloudflare FLUX.2 Klein)
+## 2. Image prompt templates (Cloudflare FLUX.2 Klein 4B)
 
-Reference images are passed in a fixed order, and the prompt names them explicitly.
+Reference images are passed in a fixed order and the prompt names them. Every generated image is a **cut-out source** (white paint on the #8B4A2B wall), except plates. Nothing is generated in any mood colour other than day.
 
-### 2.1 Style plate (optional; superseded by the swatch) (refs: [swatch])
+### 2.1 Character sheet (refs: none) — 1024×1024 (long animals 1024×512)
 ```
 {{STYLE_CORE}}
-A full-bleed landscape painting that fills the canvas edge to edge; the scene continues past all four edges. A riverbank with a banyan tree, swirl clouds and a sun, distant village huts. No people, no animals, no characters.
-{{SWATCH_NOTE}}
-{{AVOID}}          (filled with AVOID_PLATE)
-```
-
-### 2.2 Character sheet (refs: [identity?, swatch])
-```
-{{STYLE_CORE}}
-{{STYLE_CHARACTER}}
-Character reference painting of {{character.visualDescription}}.
-{{IDENTITY_NOTE}}            (empty when there is no identity ref)
-Wearing ALL of: {{costumeTokens joined with "; "}}. No garment may be removed, shortened or recoloured.
-Exactly one character. Full body, standing upright, three-quarter view facing right, centered, occupying 80% of the image height.
-Plain flat cream background (#F4E8CD), no scenery, no ground, no shadow, no other figures or animals.
-{{SWATCH_NOTE}}
+{{CHARACTER_FRAME}}
+Subject: {{character.visualDescription}}.
+Pose: standing, neutral, mouth closed.
 {{AVOID}}
 ```
-`costumeTokens` must list every garment, accessory and fur/skin feature with its colour (S1b).
-Size: 1024×1024 (4B) or the 9B default when "hero quality" is selected.
+2 seeds per character; the user picks one at G3. The sheet is the identity ref for every `_a` frame and single.
 
-### 2.3 Pose (refs: [character sheet, swatch])
+### 2.2 Pose `_a` frame or single (refs: [approved sheet])
 ```
 {{STYLE_CORE}}
-{{STYLE_CHARACTER}}
-The same character as in image 1: identical face, species, costume, colours, patterns and jewellery.
-Wearing ALL of: {{costumeTokens joined with "; "}}. No garment may be removed, shortened or recoloured.
-Pose: {{pose.description}}. Expression: {{pose.expression}}.
-Facing right. Exactly one character, full body, centered, plain flat cream background (#F4E8CD), no scenery, no shadow, no other figures.
-{{SWATCH_NOTE}}
-{{AVOID}}
-```
-Standard pose vocabulary (the shot planner may only use these, plus `action:<short phrase>`):
-`neutral` · `talk` (mouth open, one hand gesturing) · `listen` · `happy` · `laugh` · `sad` · `scared` · `angry` · `thinking` · `walk` · `run` · `sit` · `swim` (aquatic) · `action:<x>`.
-
-### 2.4 Location plate (refs: [swatch])
-```
-{{STYLE_CORE}}
-A full-bleed wide background painting that fills the canvas edge to edge; the scene continues past all four edges: {{location.description}}, {{variant.timeOfDay}}.
-No people, no animals, no characters. Layered depth: ornamental foreground foliage at the sides, a clear open midground in the lower third (where characters will stand), a detailed background.
-{{SWATCH_NOTE}}
-{{AVOID}}          (filled with AVOID_PLATE)
-```
-Size: 16:9, generated ~15% larger than the 1920×902 content area (e.g. 1536×864, then upscaled). Every plate goes through the frame detector (`worker/kv_worker/media/frame_detect.py`); a detected frame → retry, or trim by the reported insets.
-
-### 2.5 Interaction keyframe (refs: [sheet A, sheet B, plate])
-```
-{{STYLE_CORE}}
-{{STYLE_CHARACTER}}
-Image 1 is {{A.name}}: {{A.visualDescription}}. Image 2 is {{B.name}}: {{B.visualDescription}}. Image 3 is the location.
-Paint one scene in the location from image 3: {{interaction.description}}.
-Keep each character exactly as in their reference: same costume, colors and jewelry. Do not mix their features. Exactly these two characters, no others.
+Image 1 shows this exact figure: keep the same character, {{signatureFeatures}} and style; change only the pose.
+Pose: {{pose.description}}.
+{{CHARACTER_FRAME}}
+Subject: {{character.visualDescription}}.
 {{AVOID}}
 ```
 
-### 2.6 Manual "Copy prompt" format (ChatGPT / Gemini app)
+### 2.3 Pose `_b` frame (refs: [approved `_a` frame]) — same size and seed as `_a`
+```
+{{STYLE_CORE}}
+{{PAIR_NOTE}}          ({{pair.change}} from the vocabulary below)
+{{CHARACTER_FRAME}}
+Subject: {{character.visualDescription}}.
+{{AVOID}}
+```
+The `_b` is an **edit** of the `_a` (S1e: Klein changes only the named part), so the two frames swap without jitter. The cut-out crops both frames of a pair with **one shared box**. A `_b` is never generated from an unapproved `_a`.
+
+**Pose vocabulary** (the shot planner and manifest may only use these):
+| Kind | Name | `_a` description | `_b` change |
+|---|---|---|---|
+| pair | `talk` | standing upright, one front paw/hand raised in a talking gesture, mouth closed | the jaw: the mouth is now wide open, the lower jaw dropped as if speaking. Everything else is identical. |
+| pair | `walk` | walking to the right, left leg forward, right leg back, arms swinging | the legs and arms: now the right leg steps forward and the left leg is back, arms swung the opposite way. Head, torso and tail are identical. |
+| pair | `swim` | swimming: legs swept back along the body, tail straight | the legs only: the same legs now point forward as if paddling. No fins, no flippers, no shadow. Head, jaw, body, tail and pattern are identical. |
+| pair | `run` | running to the right, legs stretched front and back | the legs: now gathered under the body mid-stride. Everything else is identical. |
+| single | `scared` | crouching low, knees bent, both front paws/hands raised in front of the face, tail tucked | — |
+| single | `happy` | standing, arms raised high in joy | — |
+| single | `sad` | standing, head bowed, shoulders and arms hanging | — |
+| single | `angry` | leaning forward, one arm thrust out, legs braced | — |
+| single | `sit` | sitting on the ground, legs folded | — |
+
+`talk_a` doubles as the idle/neutral frame. Use `swim` only for aquatic characters.
+
+### 2.4 Prop (refs: none) — 768×1024 tall props (tree, well), 1024×768 wide props (cart, melon patch, hut row)
+```
+{{STYLE_CORE}}
+Plain flat terracotta mud wall background (#8B4A2B) with nothing else on it. Exactly one object, centred, whole object visible, no ground line under it.
+Subject: {{prop.description}}. No people, no animals, no birds, no creatures.
+{{AVOID}}
+```
+Examples: hut, banyan tree, well, cart, melon patch, boat. The cut-out crops any ground stroke the prop still paints (S1e banyan) so it doesn't double the plate's ground line. Props are placed by `anchor` and sized by the height table × shot size.
+
+### 2.5 Location plate (refs: none) — 2048×768 (fallbacks 1920×768, 1536×640)
+```
+{{STYLE_CORE}}
+A wide horizontal Warli wall painting on a flat terracotta mud wall (#8B4A2B). A clear straight horizontal white ground line runs across the whole width. Below the ground line, {{location.band}}. A few small white grass tufts stand on the ground line. Everything above the ground line is empty plain wall.
+Full-bleed, edge-to-edge painting.
+{{AVOID_PLATE}}
+```
+`location.band` = `a band of wavy white river lines` (river) · `rows of short white field strokes` (field) · `a few scattered white dots of earth` (path, courtyard). **A plate holds only the ground line, the band and minimal grass: no huts, trees, figures, symbols, letters or pattern band.** Huts and trees are props (§2.4), so the height table controls their scale.
+After generation: the frame detector (wall-margin rule: a margin within 25 of the wall key is wall, not a frame) → **ground-line detection** (the prompt can't place it; S1e got 55 % for a requested 80 %) → paint/texture split (§2.7). Klein sometimes ignores "no figures" (S1e: 1 of 2): the judge's `extraFigures` check → retry.
+One plate per location. **No time-of-day variants:** mood is a render-time wall colour.
+
+### 2.6 Interaction keyframe (refs: [sheet A, sheet B]) — rare
+```
+{{STYLE_CORE}}
+Image 1 is {{A.name}}: {{A.visualDescription}}. Image 2 is {{B.name}}: {{B.visualDescription}}.
+Paint exactly these two figures together on a plain flat terracotta mud wall (#8B4A2B): {{interaction.description}}. Keep each figure exactly as in its reference. Do not mix their features. No ground line, no scenery.
+{{AVOID}}
+```
+It is cut out like a character and composited onto the plate, never generated as a full scene with background. Default: stage the moment with two cut-outs (TASKS cut list).
+
+### 2.7 Cut-out and plate processing (worker, no AI)
+- **Cut-out** (every character frame, prop, interaction): brightness alpha (luma above the wall key, smoothstep, speck removal by opening) → RGB set to `paint` × brush texture (this enforces white-only: a red mouth or black nose dot drops out) → **3 px dark outline** (the current wall colour, darkened) + **soft shadow**, so white figures separate from a white-stroked plate. ~0.08 s per image.
+- **Plate split:** paint alpha + a wall-luminance texture (cracks, mottling) normalised to #8B4A2B. At render the wall = `texture × mood colour`, paint on top. Changing mood never regenerates.
+- **Manual uploads** that are not white-on-wall (e.g. Ornamental Folk art) fall back to rembg (`isnet-general-use`).
+
+### 2.8 Manual "Copy prompt" format (ChatGPT / Gemini app)
 ```
 Attach these images in this order: 1) <file> (<role>), 2) <file> (<role>) ...
 Then paste:
 <the same prompt text as above>
-Output: one image, {{aspect}}, no border.
+Output: one image, {{aspect}}, white paint on a plain terracotta wall, no border.
 ```
 
 ---
@@ -119,13 +158,13 @@ Output:
 ```
 { summary_gu, summary_en,
   events:[{id, text}],
-  characters:[{key, name_gu, name_en, kind, role, traits[], visualDescription_en, costumeTokens[]}],
-  locations:[{key, name, description_en, timesOfDay[]}],
-  props:[{key, description_en}],
-  themes[], tone, audienceNotes,
+  characters:[{key, name_gu, name_en, kind, role, traits[], visualDescription_en, signatureFeatures[], heightKey, relHeight}],
+  locations:[{key, name, description_en, band: river|field|path}],
+  props:[{key, description_en, heightKey, relHeight, size: tall|wide}],
+  themes[], tone, audienceNotes, suggestedAccent: ochre|saffron,
   sensitivity:{ involvesDeities:boolean, notes } }
 ```
-`visualDescription_en` must be concrete and paintable: species/age/build, costume pieces with colors and patterns, headwear, jewelry, one signature detail. Fit it to the Ornamental Folk palette.
+`visualDescription_en` must be paintable as a **white Warli silhouette**: species/build, posture (upright like a person or on all fours), and 2–3 `signatureFeatures` readable in white outline (turban, pointed ears, bushy tail, crown, water pot). No colours, no facial detail beyond a profile eye. `relHeight` is relative to a human (1.0), matching `warli-heights.json`.
 
 ### 3.4 Treatments (exactly 2)
 Output `[{ title_gu, logline_gu, hook_gu, approach_en, pacing, estSeconds, preserved[], invented[] }]`.
@@ -158,15 +197,24 @@ Must specifically flag: Hindi-isms (quote the word and give the Gujarati alterna
 Input: draft + critique. Output: same schema as 3.5. Apply all high- and medium-priority notes; keep line IDs stable where a line survives.
 
 ### 3.8 Shot plan
-Input: approved screenplay, characters (keys + kinds), locations, audio library tags, pose vocabulary.
+Input: approved screenplay, characters (keys, kinds, available poses), props, locations, audio library tags, pose vocabulary, behaviour list.
 Output:
 ```
-{ shots:[{ id, beatId, lineIds[], locationKey, variant,
-           cast:[{characterKey, pose, anchor, scale, facing, z}],
-           camera:{move, intensity}, transition, ambienceTag, sfx:[{tag, atLineId?}],
+{ shots:[{ id, beatId, lineIds[], purpose: establishing|dialogue|travel|transition,
+           locationKey, shotSize: wide|medium|close, mood: day|drama|night,
+           props:[{propKey, anchor, z}],
+           cast:[{characterKey, behavior, pose?, anchor, facing, z}],
+           camera:{move, intensity}, transition, ambienceTag, ambients[], sfx:[{tag, atLineId?}],
            plannedSeconds, interaction:{needed:boolean, description_en} }] }
 ```
-Rules: 1 shot per 1–2 lines; vary the camera (no two identical consecutive moves); characters in a dialogue face each other; use `interaction.needed=true` only for physical contact or object handover (max 3 per video); use only tags from the provided library list; keep pose variety without inventing poses outside the vocabulary.
+- `shotSize`: the tallest cast member stands ≈ **20 % (wide) / 35 % (medium) / 50 % (close)** of the frame height; everyone and every prop scales from it by the height table.
+- `mood`: wall colour (§1.1). Change mood only on a story turn; consecutive shots usually share it.
+- `anchor`: `left | center-left | center | center-right | right` (cast and props). `facing`: `left | right`.
+- `behavior`: `idle | talk | walk_in | walk_out | hop | tremble | sink | jab | swim` (PRD FR-27). `pose` is needed only for `idle`/`jab`/`hop` when a single (`happy`, `angry`, `sad`, `sit`) should replace `talk_a`. Behaviour → frames: `talk` → talk pair; `walk_in`/`walk_out` → walk pair; `swim`/`sink` (aquatic) → swim pair; `tremble` → `scared`; `idle` → `pose` or `talk_a`.
+- `camera.move`: `hold | push-in | pull-out | pan-left | pan-right`, intensity 1–3. **The camera holds during dialogue** (`purpose: dialogue`, i.e. any line spoken by a cast member, must be `hold`, validated in code); it pans/pushes only on `establishing`, `travel` and `transition` shots.
+- `ambients[]`: `river | birds | sun | tree_sway | fire` (only those the location/props support).
+
+Rules: 1 shot per 1–2 lines; characters in a dialogue face each other; a speaking character must have `behavior: talk`, non-speakers `idle` (or `tremble` etc. when the line's emotion calls for it); open each new location with a wide `establishing` shot; use `interaction.needed=true` only for physical contact or object handover (max 3 per video); use only tags from the provided library list; never invent poses, behaviours or props outside the lists given.
 
 ---
 
@@ -184,31 +232,46 @@ Default voice bible (editable; auditioned and approved by the user):
 | Clever/trickster | Puck | Quick-witted and lively, conversational, playful confidence, never shrill. |
 | Large/slow/gruff | Algenib | Deep, grounded, deliberate pacing, intelligible, no shouting. |
 
-Output handling: PCM/WAV → trim leading/trailing silence (−48 dB) → per-line loudness normalise → store WAV + duration. Cache key: `sha1(model|voice|style|text)`.
+Output handling: PCM/WAV → trim leading/trailing silence (−48 dB) → per-line loudness normalise → store WAV + duration + an RMS envelope (per frame at 24 fps, for talk swaps, the bob and the sound arc). Cache key: `sha1(model|voice|style|text)`.
 
 ---
 
-## 5. Cost model (Cloudflare neurons; verify on the pricing page)
-- Klein 4B: ~26.05 neurons per 512×512 **output** tile + ~5.37 per 512×512 **input** tile. 1536×864 output (6 tiles) + 2 refs at 1024² (8 tiles) ≈ **200 neurons**.
-- Klein 9B: ~1,364 neurons for the first output MP + ~182 per extra MP + ~182 per input MP ≈ **1,700 per sheet**.
-- Free: 10,000 neurons/day, reset 00:00 UTC (05:30 IST).
-- Typical video: 2–3 sheets, 10–14 poses, 3–4 plates, 0–3 interactions, ×1.5 retries ≈ 6,000–11,000. **Plan generation across two UTC days.**
+## 5. Cost model (Cloudflare neurons, Klein 4B; measured in S1d/S1e)
+Pricing: ~26.05 neurons per 512×512 output tile + ~5.37 per input tile (refs are downsized to ≤ 512², ≈ 1 tile each). Free: 10,000 neurons/day, reset 00:00 UTC (05:30 IST). Klein 9B stays disabled.
+
+| Image | Size | Measured |
+|---|---|---|
+| Character sheet, pose `_a`/`_b`, single (1 ref) | 1024×1024 | **109.6 n** |
+| Long animal frame (crocodile) | 1024×512 | **52–57 n** |
+| Prop | 768×1024 | **104 n** |
+| Plate | 2048×768 | **208.4 n** |
+S1e total: 11 images, 1,235.89 n, 104.6 s.
+
+Typical video (3 characters, 2 locations): sheets 3 × 2 seeds ≈ 660 · frames ≈ 6–8 per character (2 pairs + 2–4 singles) ≈ 2,000–2,600 · props 4–6 ≈ 420–620 · plates 2–3 ≈ 420–630. **≈ 3,500–4,500 n, ×1.5 retries ≈ 5,300–6,800 n → one video's images fit in one UTC day.** Mood changes and the border cost 0 n (render time).
 
 ---
 
-## 6. Image judge (Gemini vision) — checklist (S1b)
-The 0–5 score judge passed off-style S1 images 5/5 and was replaced. Template `judge-checklist.md`, schema `JudgeChecklistSchema` (`server/src/lib/schemas/judge.js`), temperature 0.
-Images, in order: 1) candidate, 2) style swatch, 3) approved character sheet (poses only).
+## 6. Image judge (Gemini vision) — Warli checklist
+Template `judge-checklist.md`, schema `JudgeChecklistSchema` (`server/src/lib/schemas/judge.js`), temperature 0. Both are rewritten for Warli in M2 (the S1b fields `dotStippling`, `thickBlackOutlines`, `flatPigment`, `notWesternCartoon` and `costume[]` are dropped).
+Images, in order: 1) candidate, 2) the approved sheet (`_a`/singles) or the approved `_a` frame (`_b` frames). Plates and props: the candidate only.
 Output — each check is `{ evidence, value }`, evidence first:
 ```
-{ dotStippling, thickBlackOutlines, flatPigment, notWesternCartoon,      // style: must be true
-  borderOrMargins, textPresent, extraSubjects,                           // faults: must be false
-  backgroundClean | null, facingRight | null, sameCharacter | null,      // characters only
-  costume: [{ item, evidence, present }],                                // one per costume token
+{ whiteOnlyPaint, geometricConstruction,                                 // style: must be true
+  lettersOrGlyphs, extraFigures, borderOrMargins,                        // faults: must be false
+  facingRight | null, plainWall | null, sameCharacter | null,            // characters only
+  poseMatchesIntent | null,                                              // pose frames
+  pairMatch | null,                                                      // _b frames: only the named part changed
+  plateEmpty | null,                                                     // plates: only ground line, band, grass
+  signatureFeatures: [{ item, evidence, present }],                      // characters: one per feature
   reason }
 ```
-Pass is computed in code (`checklistFailures`), never taken from the model: all style checks true, no faults, no `false` among the character checks, every costume token present. `checklistScore` ranks seeds. Max 2 automatic retries (new seed); keep the highest-scoring attempt.
-⚠ Known blind spots (S1b): it does not check that the **pose matches the request**, and it does not notice a near-copy of the identity ref or **cut-out artefacts**. Add `poseMatchesIntent` and `artefacts` checks before M2 relies on it.
+- `whiteOnlyPaint`: every mark is white/cream; no coloured or black fills (S1e: red mouth, black nose).
+- `geometricConstruction`: circle head, triangle torso, stick limbs; patterned animal bodies inside a white outline.
+- `lettersOrGlyphs`: any text, letters, numerals or letter-like symbols.
+- `extraFigures`: any figure, animal, bird or creature beyond the one subject (plates: any at all).
+- `pairMatch`: the `_b` keeps size, position, proportions and pattern of image 2 and changes only the requested part.
+
+Pass is computed in code (`checklistFailures`), never taken from the model: style checks true, faults false, no `false` among the non-null checks, every signature feature present. `checklistScore` ranks seeds. Max 2 automatic retries (new seed); keep the highest-scoring attempt. The brightness cut-out already strips small colour faults, so `whiteOnlyPaint` failing on a tiny mark is a soft failure (shown, no retry). Human approval at G3 stays regardless.
 
 ---
 
