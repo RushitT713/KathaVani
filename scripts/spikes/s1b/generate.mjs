@@ -28,10 +28,10 @@ const s1Input = JSON.parse(await readFile(path.join(HERE, '..', 's1-input.json')
 const MODEL = config.CF_IMAGE_MODEL // 4B only
 const judgeOnly = process.argv.includes('--judge-only')
 
-const STYLE_CORE = loadPrompt('style-core')
+const STYLE_CORE = loadPrompt('ornamental-style-core')
 const STYLE_CHARACTER = loadPrompt('style-character')
-const AVOID = loadPrompt('avoid')
-const AVOID_PLATE = loadPrompt('avoid-plate')
+const AVOID = loadPrompt('ornamental-avoid')
+const AVOID_PLATE = loadPrompt('ornamental-avoid-plate')
 const costumeList = input.character.costumeTokens.join('; ')
 
 const keys = keysPresent()

@@ -5,6 +5,8 @@ import { AppError, toErrorBody } from './lib/errors.js'
 import { healthRouter } from './routes/health.js'
 import { jobsRouter } from './routes/jobs.js'
 import { filesRouter } from './routes/files.js'
+import { projectsRouter } from './routes/projects.js'
+import { settingsRouter } from './routes/settings.js'
 
 export function createApp() {
   const app = express()
@@ -15,6 +17,8 @@ export function createApp() {
   app.use('/api', healthRouter)
   app.use('/api', jobsRouter)
   app.use('/api', filesRouter)
+  app.use('/api', projectsRouter)
+  app.use('/api', settingsRouter)
 
   app.use('/api', (req) => {
     throw new AppError(404, 'not_found', `No route ${req.method} ${req.originalUrl}`, 'Check the API path.')

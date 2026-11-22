@@ -25,8 +25,8 @@ const M4 = config.CF_IMAGE_MODEL
 const M9 = config.CF_IMAGE_MODEL_HQ
 // Superseded by scripts/spikes/s1b (S1 outputs are cached in its manifest). style-block.md was split
 // into style-core + style-character in S1b; the S1 templates it rendered no longer exist in this form.
-const STYLE_BLOCK = `${loadPrompt('style-core')}\n${loadPrompt('style-character')}`
-const AVOID = loadPrompt('avoid')
+const STYLE_BLOCK = `${loadPrompt('ornamental-style-core')}\n${loadPrompt('style-character')}`
+const AVOID = loadPrompt('ornamental-avoid')
 const short = (m) => (m === M9 ? '9B' : '4B')
 
 const keys = keysPresent()

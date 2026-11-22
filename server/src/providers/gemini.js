@@ -47,14 +47,15 @@ function imagePart({ buffer, mimeType }) {
 
 /**
  * Structured JSON generation with zod validation; on invalid output retries once with the error appended.
+ * `call` is the transport (default: throttled, retried, usage-counted SDK call); tests pass a fake.
  * @param {{system?:string, prompt:string, schema:import('zod').ZodType, images?:{buffer:Buffer,mimeType:string}[], model?:string, temperature?:number}} opts
  */
-export async function generateJson({ system, prompt, schema, images = [], model = config.GEMINI_TEXT_MODEL, temperature }) {
+export async function generateJson({ system, prompt, schema, images = [], model = config.GEMINI_TEXT_MODEL, temperature, call = callText }) {
   const responseJsonSchema = jsonSchemaFor(schema)
   let lastError = null
   for (let pass = 0; pass < 2; pass++) {
     const text = pass === 0 ? prompt : `${prompt}\n\nYour previous answer was invalid: ${lastError}\nReturn JSON that matches the schema exactly.`
-    const response = await callText(model, {
+    const response = await call(model, {
       contents: [{ role: 'user', parts: [...images.map(imagePart), { text }] }],
       config: {
         ...(system ? { systemInstruction: system } : {}),

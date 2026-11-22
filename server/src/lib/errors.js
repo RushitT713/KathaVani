@@ -22,6 +22,9 @@ export function toErrorBody(err) {
       body: { error: { code: 'validation_failed', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), hint: 'Check the request fields.' } },
     }
   }
+  if (err?.name === 'MulterError') {
+    return { status: 400, body: { error: { code: 'upload_rejected', message: err.message, hint: 'Upload at most 20 JPG/PNG pages, 15 MB each.' } } }
+  }
   if (err?.name === 'CastError') {
     return { status: 400, body: { error: { code: 'bad_id', message: 'Invalid id', hint: 'Check the id in the URL.' } } }
   }

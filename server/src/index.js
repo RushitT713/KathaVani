@@ -2,10 +2,13 @@ import { config, keysPresent } from './config.js'
 import { connectDb, disconnectDb } from './db.js'
 import { createApp } from './app.js'
 import { createNodeRunner } from './jobs/runner.js'
+import { ensureSeed } from './lib/seed.js'
 
 async function main() {
   const conn = await connectDb()
   console.log(`[server] mongo connected (${conn.name})`)
+  const { preset } = await ensureSeed()
+  console.log(`[server] style preset: ${preset.name}`)
 
   const keys = keysPresent()
   console.log(`[server] keys present: gemini=${keys.gemini} cloudflare=${keys.cloudflare} sarvam=${keys.sarvam}`)

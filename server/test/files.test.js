@@ -36,7 +36,7 @@ test('prompt templates load and render', () => {
 })
 
 test('plate prompts never mention a panel or frame', () => {
-  const vars = { STYLE_CORE: 'S', SWATCH_NOTE: 'W', AVOID: renderPrompt('avoid-plate'), location: { description: 'a river' }, variant: { timeOfDay: 'dusk' } }
+  const vars = { STYLE_CORE: 'S', SWATCH_NOTE: 'W', AVOID: renderPrompt('ornamental-avoid-plate'), location: { description: 'a river' }, variant: { timeOfDay: 'dusk' } }
   for (const name of ['image-style-plate', 'image-location-plate']) {
     const out = renderPrompt(name, vars)
     assert.doesNotMatch(out, /panel|frame/i, name)

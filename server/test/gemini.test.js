@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { z } from 'zod'
+import { generateJson, jsonSchemaFor } from '../src/providers/gemini.js'
+import { ProviderError } from '../src/providers/http.js'
+
+const Schema = z.object({ name: z.string(), count: z.number().int() })
+
+/** Fake transport: returns the queued texts in order and records each request. */
+function fakeCall(texts) {
+  const calls = []
+  const call = async (model, request) => {
+    calls.push({ model, request })
+    return { text: texts[calls.length - 1], usageMetadata: { totalTokenCount: 7 } }
+  }
+  return { call, calls }
+}
+const promptOf = (c) => c.request.contents[0].parts.at(-1).text
+
+test('generateJson returns parsed data on a valid first answer and sends structured-output config', async () => {
+  const { call, calls } = fakeCall([JSON.stringify({ name: 'શિયાળ', count: 2 })])
+  const img = { buffer: Buffer.from('png-bytes'), mimeType: 'image/png' }
+  const out = await generateJson({ system: 'SYS', prompt: 'P', schema: Schema, images: [img], model: 'm-test', temperature: 0, call })
+  assert.deepEqual(out.data, { name: 'શિયાળ', count: 2 })
+  assert.equal(out.model, 'm-test')
+  assert.deepEqual(out.usage, { totalTokenCount: 7 })
+  assert.equal(calls.length, 1)
+  const { model, request } = calls[0]
+  assert.equal(model, 'm-test')
+  assert.equal(request.config.responseMimeType, 'application/json')
+  assert.deepEqual(request.config.responseJsonSchema, jsonSchemaFor(Schema))
+  assert.equal(request.config.responseJsonSchema.$schema, undefined)
+  assert.equal(request.config.systemInstruction, 'SYS')
+  assert.equal(request.config.temperature, 0)
+  const parts = request.contents[0].parts
+  assert.deepEqual(parts[0], { inlineData: { mimeType: 'image/png', data: Buffer.from('png-bytes').toString('base64') } })
+  assert.equal(promptOf(calls[0]), 'P')
+})
+
+test('generateJson omits optional config keys when not given', async () => {
+  const { call, calls } = fakeCall([JSON.stringify({ name: 'a', count: 1 })])
+  await generateJson({ prompt: 'P', schema: Schema, call })
+  assert.ok(!('systemInstruction' in calls[0].request.config))
+  assert.ok(!('temperature' in calls[0].request.config))
+})
+
+test('generateJson retries once on non-JSON output, appending the error', async () => {
+  const { call, calls } = fakeCall(['not json at all', JSON.stringify({ name: 'b', count: 3 })])
+  const out = await generateJson({ prompt: 'P', schema: Schema, call })
+  assert.deepEqual(out.data, { name: 'b', count: 3 })
+  assert.equal(calls.length, 2)
+  assert.match(promptOf(calls[1]), /^P\n\nYour previous answer was invalid: not JSON/)
+})
+
+test('generateJson retries once on schema-invalid output, quoting the zod path', async () => {
+  const { call, calls } = fakeCall([JSON.stringify({ name: 'c', count: 'three' }), JSON.stringify({ name: 'c', count: 3 })])
+  const out = await generateJson({ prompt: 'P', schema: Schema, call })
+  assert.equal(out.data.count, 3)
+  assert.match(promptOf(calls[1]), /previous answer was invalid: count:/)
+})
+
+test('generateJson fails with invalid_output after two invalid answers (no third call)', async () => {
+  const { call, calls } = fakeCall([JSON.stringify({ name: 1 }), JSON.stringify({ name: 2 }), JSON.stringify({ name: 'x', count: 1 })])
+  await assert.rejects(
+    generateJson({ prompt: 'P', schema: Schema, call }),
+    (e) => e instanceof ProviderError && e.code === 'invalid_output' && e.provider === 'gemini' && e.retryable === true,
+  )
+  assert.equal(calls.length, 2)
+})
+
+test('generateJson propagates transport errors unchanged (backoff lives in the transport)', async () => {
+  const err = new ProviderError('gemini', 'quota_exhausted', 'daily quota', { status: 429 })
+  await assert.rejects(generateJson({ prompt: 'P', schema: Schema, call: async () => { throw err } }), (e) => e === err)
+})

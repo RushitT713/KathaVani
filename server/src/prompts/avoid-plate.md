@@ -1,1 +1,1 @@
-No margins, no border band, no blank edges, no text, no letters, no watermark, no signature. No photorealism, no 3D render.
+No frame, no margins, no huts, no trees, no people, no human figures, no stick figures, no animals, no birds, no symbols, no letters, no pattern band.
