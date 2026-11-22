@@ -37,6 +37,7 @@ npm --prefix client run build && npm --prefix client run lint
 - Style = **Warli** preset (PROMPTS §1, the S1e STYLE_CORE): white geometric figures on a flat mud wall. Ornamental Folk is retired: available only via manual upload.
 - Every image is generated on the day wall `#8B4A2B`. Mood wall colours (day `#8B4A2B`, drama `#5B1A12`, night `#1F3557`), paint `#F3EDE2` and the story's ONE accent (ochre/saffron) are applied at render time (paint/texture split), never generated.
 - Generated images never contain borders, text or symbols; the border `assets/style/warli-border.png` is overlaid at render time.
+- **One exception (Rushit, 2026-11-22):** a prop with `palette: "accent"` (Jackal & Crocodile: `watermelon_patch`, green rind + saffron #E07A2E flesh) is generated in flat colour and cut out keeping its colours (`colour_cut`). It is the only coloured object in a video; everything else stays white-only.
 - One character or prop per generation, side profile facing right; the compositor flips. Characters = pose pairs (`talk_a/b`, `walk_a/b`, `swim_a/b`…; the `_b` is an edit of the `_a`) + singles (`scared`, `happy`, `sad`, `angry`, `sit`).
 - Plates = ground line + river/field band + minimal grass only. Huts, trees, wells, carts… are props, scaled by `assets/style/warli-heights.json` and the shot size.
 - Cut-out = brightness alpha + 3 px dark outline + soft shadow (rembg only for non-wall uploads).

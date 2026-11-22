@@ -21,12 +21,12 @@ import { parseSlot, slotStatus } from '../lib/slots.js'
 import { deriveManifest, batchItems, totals as manifestTotals } from '../lib/manifest.js'
 import { slotPromptSpec, copyPromptText } from '../lib/imagePrompts.js'
 import { checkShotPlan } from '../lib/shotplanChecks.js'
-import { ShotPatchSchema } from '../lib/schemas/shotplan.js'
+import { ShotPatchSchema, ShotPlanPutSchema } from '../lib/schemas/shotplan.js'
 import { characterEdit, propEdit, locationEdit, staleUpdate } from '../lib/stale.js'
 import { assetUrl, sha1, slotDir, slotFileStem, writeProjectFile } from '../lib/assetStore.js'
 import { VOICE_NAMES, PACES } from '../lib/voices.js'
 import { initCast, loadCast, heightsFor } from '../pipeline/cast.js'
-import { shotplanContext } from '../pipeline/shotplan.js'
+import { shotplanContext, toShotDoc } from '../pipeline/shotplan.js'
 import { presetFor } from '../pipeline/images.js'
 import { loadOwner, setSlotImage, updateSlot, revokeG3 } from '../pipeline/slots.js'
 import { getProject, enqueueProjectJob } from './projects.js'
@@ -153,8 +153,10 @@ const CharacterPatch = z.object({
   relHeight: z.number().positive().max(10),
   voice: VoicePatch,
 }).partial().strict()
-const PropPatch = z.object({ description: z.string().trim().min(3).max(400), heightKey: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/), relHeight: z.number().positive().max(10), size: z.enum(['tall', 'wide']) }).partial().strict()
-const LocationPatch = z.object({ name: z.string().max(80), description: z.string().max(400), band: z.enum(['river', 'field', 'path']) }).partial().strict()
+const PropFields = { description: z.string().trim().min(3).max(400), heightKey: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/), relHeight: z.number().positive().max(10), size: z.enum(['tall', 'wide']), palette: z.enum(['white', 'accent']), colours: z.string().trim().max(200).nullable() }
+const PropPatch = z.object(PropFields).partial().strict()
+const PropCreate = z.object({ key: z.string().regex(/^[a-z0-9_-]{2,40}$/), ...PropFields }).partial({ palette: true, colours: true, size: true }).strict()
+const LocationPatch = z.object({ name: z.string().max(80), description: z.string().max(400), band: z.enum(['river', 'field', 'path']), requiredProps: z.array(z.string()).max(6) }).partial().strict()
 
 const EDITS = {
   characters: { Model: Character, schema: CharacterPatch, edit: characterEdit },
@@ -190,23 +192,47 @@ castRouter.patch('/projects/:id/heights', async (req, res) => {
   res.json(await castView(await getProject(req.params.id)))
 })
 
+castRouter.post('/projects/:id/props', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const body = PropCreate.parse(req.body ?? {})
+  if (await Prop.exists({ projectId: project._id, key: body.key })) throw badRequest(`Prop "${body.key}" already exists.`, 'Edit it instead, or pick another key.')
+  await Prop.create({ projectId: project._id, ...body })
+  res.status(201).json(await castView(project))
+})
+
+// ── Whole shot plan (a revised version) ──────────────────────────────────────
+castRouter.put('/projects/:id/shots', async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireG2(project)
+  const body = ShotPlanPutSchema.parse(req.body ?? {})
+  const cast = await loadCast(project._id)
+  const checks = checkShotPlan({ shots: body.shots }, await shotplanContext(project, cast))
+  if (checks.errors.length) throw Object.assign(badRequest(`The plan breaks ${checks.errors.length} rule(s): ${checks.errors.slice(0, 3).join(' ')}`, 'Fix the listed shots and save again.'), { details: checks.errors })
+  const planId = randomUUID()
+  await Shot.updateMany({ projectId: project._id, archived: false }, { $set: { archived: true } })
+  await Shot.insertMany(checks.shots.map((s, i) => toShotDoc(s, i, { projectId: project._id, planId })))
+  await Project.updateOne({ _id: project._id }, { $set: { shotplan: { planId, model: 'manual', note: body.note ?? null, at: new Date(), checks: { errors: [], warnings: checks.warnings, fixes: checks.fixes } }, 'stale.shotplan': false } })
+  if (project.gates?.g3?.approved) await revokeG3(project._id)
+  res.json({ checks: { errors: [], warnings: checks.warnings, fixes: checks.fixes }, ...(await castView(await getProject(req.params.id))) })
+})
+
 // ── Slots ────────────────────────────────────────────────────────────────────
-async function enqueueSlot(project, slot, { note = null, batchId = null } = {}) {
+async function enqueueSlot(project, slot, { note = null, batchId = null, attempts } = {}) {
   const active = await Job.findOne({ projectId: project._id, type: 'image.generate', 'payload.slot': slot, status: { $in: queue.ACTIVE_STATUSES }, cancelRequested: { $ne: true } }).lean()
   if (active) return { job: active, existing: true }
-  const job = await queue.enqueue({ type: 'image.generate', runner: 'node', projectId: project._id, payload: { projectId: String(project._id), slot, note, batchId }, maxAttempts: 3 })
+  const job = await queue.enqueue({ type: 'image.generate', runner: 'node', projectId: project._id, payload: { projectId: String(project._id), slot, note, batchId, ...(attempts ? { attempts } : {}) }, maxAttempts: 3 })
   return { job, existing: false }
 }
 
-const GenerateBody = z.object({ note: z.string().trim().max(300).optional() }).strict()
+const GenerateBody = z.object({ note: z.string().trim().max(300).optional(), attempts: z.number().int().min(1).max(3).optional() }).strict()
 
 castRouter.post('/projects/:id/slots/:slot/generate', async (req, res) => {
   const project = await getProject(req.params.id)
   requireG2(project)
   const parsed = parseSlot(req.params.slot)
-  const { note } = GenerateBody.parse(req.body ?? {})
+  const { note, attempts } = GenerateBody.parse(req.body ?? {})
   await loadOwner(project._id, parsed) // 404 early
-  const { job } = await enqueueSlot(project, parsed.slot, { note: note || null })
+  const { job } = await enqueueSlot(project, parsed.slot, { note: note || null, attempts })
   res.status(202).json({ jobId: job._id })
 })
 
@@ -222,8 +248,8 @@ castRouter.post('/projects/:id/cast/generate', async (req, res) => {
   const batchId = randomUUID()
   const jobIds = []
   for (const it of items) jobIds.push((await enqueueSlot(project, it.slot, { batchId })).job._id)
-  const est = manifestTotals(items.map((i) => ({ ...i, required: true, status: 'missing' }))).estNeurons
-  res.status(202).json({ batchId, jobIds, slots: items.map((i) => i.slot), estNeurons: est, budget: await budget() })
+  const t = manifestTotals(items.map((i) => ({ ...i, required: true, status: 'missing' })))
+  res.status(202).json({ batchId, jobIds, slots: items.map((i) => i.slot), estNeurons: t.estNeurons, estFirst: t.estFirst, budget: await budget() })
 })
 
 castRouter.post('/projects/:id/slots/:slot/upload', upload.single('image'), async (req, res) => {
@@ -276,7 +302,7 @@ castRouter.get('/projects/:id/slots/:slot/prompt', async (req, res) => {
   const project = await getProject(req.params.id)
   const parsed = parseSlot(req.params.slot)
   const { doc } = await loadOwner(project._id, parsed)
-  const spec = slotPromptSpec(parsed, { preset: await presetFor(project), character: doc, prop: doc, location: doc, note: req.query.note || null })
+  const spec = slotPromptSpec(parsed, { preset: await presetFor(project), character: doc, prop: doc, location: doc, note: req.query.note || null, accentKey: project.style?.accent })
   const refs = []
   const missing = []
   for (const role of spec.refRoles) {
@@ -303,6 +329,7 @@ castRouter.post('/projects/:id/characters/:key/audition', async (req, res) => {
 /** Contact sheet of every approved Cast & World asset (worker): review/m2-contact-sheet.png + A/B flip GIFs. */
 castRouter.post('/projects/:id/review/contact-sheet', async (req, res) => {
   const project = await getProject(req.params.id)
-  const job = await queue.enqueue({ type: 'media.contact_sheet', runner: 'py', projectId: project._id, payload: { projectId: String(project._id) }, maxAttempts: 1 })
+  const body = z.object({ slots: z.array(z.string()).max(80), includePending: z.boolean(), name: z.string().regex(/^[a-z0-9_-]{1,40}$/), title: z.string().max(120) }).partial().strict().parse(req.body ?? {})
+  const job = await queue.enqueue({ type: 'media.contact_sheet', runner: 'py', projectId: project._id, payload: { projectId: String(project._id), ...body }, maxAttempts: 1 })
   res.status(202).json({ jobId: job._id })
 })

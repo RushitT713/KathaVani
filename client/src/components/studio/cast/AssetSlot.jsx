@@ -120,7 +120,7 @@ export default function AssetSlot({ projectId, slot, label, value, assets, job, 
           <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Optional note, e.g. make the tail bushier" aria-label={`Note for regenerating ${label}`} maxLength={300}
             onKeyDown={(e) => e.key === 'Enter' && generate()} />
           <button className="link-btn" onClick={() => setNoteOpen(false)}>Cancel</button>
-          {item && <span className="small muted">≈ {item.estNeurons} n{item.seeds > 1 ? ` (${item.seeds} seeds)` : ''}, up to ×3 with judge retries</span>}
+          {item && <span className="small muted">≈ {item.estFirst ?? item.estNeurons} n per attempt{item.seeds > 1 ? ` (${item.seeds} seeds)` : ''}; ≈ {item.estNeurons} n with the usual judge retries</span>}
         </div>
       )}
       {copied && <p className="small ok-text" role="status">{copied}</p>}

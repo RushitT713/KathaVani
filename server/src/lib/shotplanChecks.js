@@ -1,8 +1,9 @@
 // Code checks for the shot plan (PROMPTS §3.8). Mechanical rules are fixed in place and logged (`fixes`);
 // what can't be fixed safely is an `error` (sent back to the model once, then shown in the table).
-import { IDLE_POSES, isLong } from './poses.js'
+import { IDLE_POSES, SPEAKING_BEHAVIORS, isLong } from './poses.js'
 
 const SPEAKING = 'talk'
+const MAX_SHOTS = 30
 const MAX_INTERACTIONS = 3
 const POSE_BEHAVIORS = new Set(['idle', 'jab', 'hop'])
 
@@ -20,7 +21,8 @@ export function screenplayContext(screenplay) {
 
 /**
  * @param {{shots: object[]}} plan     LLM or stored shots (mutated copy is returned)
- * @param {object} ctx { lineOrder, lineSpeaker, characters:[{key,heightKey,visualDescription}], propKeys:[], locationKeys:[], tags:{ambience:[], sfx:[]} }
+ * @param {object} ctx { lineOrder, lineSpeaker, characters:[{key,heightKey,visualDescription}], propKeys:[], locationKeys:[],
+ *   requiredProps: {locationKey: [propKey]}, tags:{ambience:[], sfx:[]} }
  * @returns {{ shots, errors: string[], warnings: string[], fixes: string[] }}
  */
 export function checkShotPlan(plan, ctx) {
@@ -44,6 +46,13 @@ export function checkShotPlan(plan, ctx) {
       if (s.purpose !== 'establishing' || s.shotSize !== 'wide') warnings.push(`${id}: first shot at ${s.locationKey} is not a wide establishing shot.`)
     }
     for (const p of s.props ?? []) if (!propKeys.has(p.propKey)) errors.push(`${id}: unknown prop "${p.propKey}" (use ${[...propKeys].join(', ') || 'none'}).`)
+    // A location's landmark props are always on screen there (e.g. banyan_spot → banyan_tree).
+    for (const req of ctx.requiredProps?.[s.locationKey] ?? []) {
+      if (propKeys.has(req) && !(s.props ?? []).some((p) => p.propKey === req)) {
+        s.props = [...(s.props ?? []), { propKey: req, anchor: 'right', z: 0 }]
+        fixes.push(`${id}: added ${req} (always on screen at ${s.locationKey}).`)
+      }
+    }
 
     const castKeys = new Set()
     for (const c of s.cast ?? []) {
@@ -60,14 +69,20 @@ export function checkShotPlan(plan, ctx) {
       }
       if (['swim', 'sink'].includes(c.behavior) && !isAquatic(ch)) warnings.push(`${id}: ${c.characterKey} is not aquatic but ${c.behavior}s.`)
     }
+    // `on`: a rider placed on another cast member's back (jackal sit on crocodile swim), composited, never generated together.
+    for (const c of s.cast ?? []) {
+      if (!c.on) continue
+      if (c.on === c.characterKey || !castKeys.has(c.on)) errors.push(`${id}: ${c.characterKey} is "on" ${c.on}, who is not in this shot.`)
+      else if ((s.cast ?? []).find((x) => x.characterKey === c.on)?.on) errors.push(`${id}: ${c.on} carries ${c.characterKey} and cannot ride someone else.`)
+    }
 
     // Speakers talk; anyone speaking in a shot makes it a dialogue shot, and dialogue holds the camera.
     const speakers = new Set((s.lineIds ?? []).map((l) => ctx.lineSpeaker.get(l)).filter(Boolean))
     for (const sp of speakers) {
       const c = (s.cast ?? []).find((x) => x.characterKey === sp)
       if (!c) errors.push(`${id}: ${sp} speaks a line here but is not in the cast.`)
-      else if (c.behavior !== SPEAKING) {
-        fixes.push(`${id}: ${sp} speaks → behavior talk (was ${c.behavior}).`)
+      else if (!SPEAKING_BEHAVIORS.includes(c.behavior)) {
+        fixes.push(`${id}: ${sp} speaks → behavior talk (was ${c.behavior}${c.pose ? `/${c.pose}` : ''}).`)
         c.behavior = SPEAKING
         c.pose = null
       }
@@ -105,6 +120,7 @@ export function checkShotPlan(plan, ctx) {
   if (!unknown.length && !dupes.length && !missing.length && planned.join() !== ctx.lineOrder.join()) errors.push('Lines are out of screenplay order.')
   const perShot = shots.map((s) => (s.lineIds ?? []).length)
   if (perShot.some((n) => n > 3)) warnings.push('Some shots carry more than 3 lines (aim for 1–2).')
+  if (shots.length > MAX_SHOTS) warnings.push(`${shots.length} shots; aim for 12–${MAX_SHOTS}.`)
 
   return { shots, errors, warnings, fixes }
 }

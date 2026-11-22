@@ -60,6 +60,23 @@ def brightness_cut(img: Image.Image, whole_key: bool = False, lo: float = LO, sp
     return Image.fromarray(rgba, "RGBA"), info
 
 
+def colour_cut(img: Image.Image, lo: float = 30.0, span: float = 50.0) -> tuple[Image.Image, dict]:
+    """The one coloured object (accent prop, M2 review exception): alpha from the colour distance to the wall key, so
+    green rind and saffron flesh are kept as painted (no white repaint). Same speck removal as brightness_cut."""
+    a = np.asarray(img.convert("RGB"), np.float32)
+    key = wall_key(a)
+    dist = np.linalg.norm(a - key[None, None], axis=2)
+    alpha = smoothstep((dist - lo) / span)
+    am = Image.fromarray((alpha * 255).astype(np.uint8))
+    keep = (
+        am.filter(ImageFilter.MinFilter(OPEN_PX)).filter(ImageFilter.MaxFilter(OPEN_PX))
+        .point(lambda v: 255 if v > 64 else 0).filter(ImageFilter.MaxFilter(KEEP_DILATE_PX))
+    )
+    am = Image.fromarray(np.minimum(np.asarray(am), np.asarray(keep))).filter(ImageFilter.GaussianBlur(ALPHA_BLUR))
+    rgba = np.dstack([a, np.asarray(am, np.float32)]).astype(np.uint8)
+    return Image.fromarray(rgba, "RGBA"), {"mode": "colour", "key": [int(v) for v in key]}
+
+
 def outline_shadow(cut: Image.Image, wall=DAY_WALL, px: int = OUTLINE_PX, pad: int = PAD) -> Image.Image:
     """3 px dark-wall outline + soft drop shadow behind the figure, on a canvas padded by `pad` px."""
     w, h = cut.size

@@ -10,6 +10,9 @@ const propSchema = new mongoose.Schema(
     heightKey: { type: String, required: true },
     relHeight: { type: Number, required: true },
     size: { type: String, enum: ['tall', 'wide'], default: 'tall' },
+    // 'accent': the one coloured object (M2 review exception, DECISIONS): painted in colour, cut out keeping its colours.
+    palette: { type: String, enum: ['white', 'accent'], default: 'white' },
+    colours: { type: String, default: null }, // e.g. 'green rind, saffron #E07A2E flesh' (accent props only)
     image: { type: slotSchema, default: () => ({}) },
   },
   { timestamps: true, minimize: false },

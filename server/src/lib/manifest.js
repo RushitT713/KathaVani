@@ -7,6 +7,8 @@ import { slotId, slotStatus } from './slots.js'
 
 export const SHEET_SEEDS = 2
 export const MAX_ATTEMPTS = 3 // 1 + ≤ 2 judge retries (PROMPTS §6)
+/** Expected attempts per image (PROMPTS §5 ×1.5; the M2 run measured ×1.55). Banner estimates include it (approved 2026-11-22). */
+export const RETRY_FACTOR = 1.5
 
 const refDims = (w, h) => {
   const s = Math.min(1, REF_MAX_SIDE / Math.max(w, h))
@@ -33,7 +35,10 @@ export function framesForCharacter(key, shots = []) {
 export function deriveManifest({ characters = [], props = [], locations = [], shots = [] }, model = config.CF_IMAGE_MODEL) {
   const items = []
   const hasPlan = shots.length > 0
-  const push = (it) => items.push({ ...it, estNeurons: Math.round(slotNeurons(it, model) * (it.seeds ?? 1) * 100) / 100 })
+  const push = (it) => {
+    const first = Math.round(slotNeurons(it, model) * (it.seeds ?? 1) * 100) / 100
+    items.push({ ...it, estFirst: first, estNeurons: Math.round(first * RETRY_FACTOR * 100) / 100 })
+  }
 
   for (const ch of characters) {
     const size = characterSize(ch.heightKey)
@@ -72,13 +77,15 @@ export function deriveManifest({ characters = [], props = [], locations = [], sh
 export function totals(items) {
   const todo = items.filter((i) => i.required && ['missing', 'stale'].includes(i.status))
   const est = todo.reduce((s, i) => s + i.estNeurons, 0)
+  const first = todo.reduce((s, i) => s + (i.estFirst ?? i.estNeurons), 0)
   const required = items.filter((i) => i.required)
   return {
     required: required.length,
     approved: required.filter((i) => i.status === 'approved').length,
     toGenerate: todo.length,
-    estNeurons: Math.round(est * 100) / 100,
-    maxWithRetries: Math.round(est * MAX_ATTEMPTS * 100) / 100,
+    estNeurons: Math.round(est * 100) / 100, // with the ×1.5 retry factor
+    estFirst: Math.round(first * 100) / 100, // first attempts only
+    maxWithRetries: Math.round(first * MAX_ATTEMPTS * 100) / 100,
   }
 }
 

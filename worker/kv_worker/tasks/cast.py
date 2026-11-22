@@ -15,7 +15,7 @@ import time
 import numpy as np
 from bson import ObjectId
 
-from ..media.cutout import DAY_WALL, bbox, crop_ground_stroke, cut_any, outline_shadow, union
+from ..media.cutout import DAY_WALL, bbox, colour_cut, crop_ground_stroke, cut_any, is_wall_image, outline_shadow, union
 from ..media.plate import MOODS, detect_plate_frame, mood_preview, split_plate, trim_frame
 from ..store import load_asset_image, save_image_asset
 
@@ -106,7 +106,8 @@ def cut_prop(payload: dict, ctx) -> dict:
         return {"skipped": "no image"}
     t0 = time.perf_counter()
     asset, img = load_asset_image(db, storage, src_id)
-    cut, info = cut_any(img)
+    # The accent prop keeps its painted colours (the one coloured object, M2 review exception).
+    cut, info = colour_cut(img) if prop.get("palette") == "accent" and is_wall_image(img) else cut_any(img)
     cut, ground_row = crop_ground_stroke(cut)
     box = bbox(cut)
     if box is None:
@@ -181,7 +182,9 @@ def _caption(asset: dict | None) -> str:
 
 
 def media_contact_sheet(payload: dict, ctx) -> dict:
-    """Every APPROVED Cast & World asset of a project → review/m2-contact-sheet.png + review/flips/<char>-<pose>.gif."""
+    """Every APPROVED Cast & World asset of a project → review/<name>.png + review/flips/<char>-<pose>.gif.
+    Optional payload: slots [slot ids] to show only those; includePending: also show generated, unapproved ones
+    (captioned NOT APPROVED); name: output file stem (default m2-contact-sheet)."""
     from ..media.contact_sheet import build_sheet, fit, flip_gif, TILE, PLATE_W
     from ..store import abs_path, project_dir
 
@@ -197,19 +200,30 @@ def media_contact_sheet(payload: dict, ctx) -> dict:
         a, img = load_asset_image(db, storage, aid)
         return a, img
 
+    only = set(payload.get("slots") or [])
+    pending_ok = bool(payload.get("includePending"))
+
+    def wanted(slot: str, v: dict) -> bool:
+        if only and slot not in only:
+            return False
+        return bool(v.get("assetId")) and (bool(v.get("approved")) or pending_ok)
+
+    def mark(v: dict) -> str:
+        return "" if v.get("approved") else "NOT APPROVED · "
+
     sections, gifs, count = [], [], 0
     char_rows = []
     for ch in db["characters"].find({"projectId": pid}).sort("createdAt", 1):
         tiles = []
         sheet = ch.get("sheet") or {}
-        if sheet.get("approved") and sheet.get("assetId"):
+        if wanted(f"char:{ch['key']}:sheet", sheet):
             a, img = load(sheet["assetId"])
-            tiles.append((fit(img, TILE, TILE), f"sheet · {_caption(a)}"))
+            tiles.append((fit(img, TILE, TILE), f"{mark(sheet)}sheet · {_caption(a)}"))
             count += 1
-        poses = {p["name"]: p for p in ch.get("poses", []) if p.get("approved") and p.get("assetId")}
+        poses = {p["name"]: p for p in ch.get("poses", []) if wanted(f"char:{ch['key']}:pose:{p['name']}", p)}
         for name, p in poses.items():
             a, img = load(p["assetId"])
-            tiles.append((fit(img, TILE, TILE), f"{name} · {_caption(a)}"))
+            tiles.append((fit(img, TILE, TILE), f"{mark(p)}{name} · {_caption(a)}"))
             if p.get("previewAssetId"):
                 _, prev = load(p["previewAssetId"])
                 tiles.append((fit(prev, TILE, TILE), f"{name} cut-out"))
@@ -220,25 +234,28 @@ def media_contact_sheet(payload: dict, ctx) -> dict:
                 out = flip_gif(pa, pb, flips_dir / f"{ch['key']}-{name[:-2]}.gif", fps=6 if name.startswith("walk") else 8)
                 gifs.append(rel_storage(storage, out))
         voice = ch.get("voice") or {}
+        if not tiles:
+            continue
         char_rows.append({"label": f"{ch['key']}  ·  voice {voice.get('voiceName')} ({'approved' if voice.get('approved') else 'not approved'})  ·  {ch.get('heightKey')} = {ch.get('relHeight')}", "tiles": tiles})
     sections.append({"heading": "Characters (approved sheet, frames and cut-outs)", "rows": char_rows})
 
     prop_tiles = []
     for pr in db["props"].find({"projectId": pid}).sort("createdAt", 1):
         im = pr.get("image") or {}
-        if im.get("approved") and im.get("assetId"):
+        if wanted(f"prop:{pr['key']}", im):
             a, img = load(im["assetId"])
-            prop_tiles.append((fit(img, TILE, TILE), f"{pr['key']} · {_caption(a)}"))
+            prop_tiles.append((fit(img, TILE, TILE), f"{mark(im)}{pr['key']} · {_caption(a)}"))
             if im.get("previewAssetId"):
                 _, prev = load(im["previewAssetId"])
                 prop_tiles.append((fit(prev, TILE, TILE), f"{pr['key']} cut-out"))
             count += 1
-    sections.append({"heading": "Props", "rows": [{"label": "image + cut-out", "tiles": prop_tiles}]})
+    if prop_tiles:
+        sections.append({"heading": "Props", "rows": [{"label": "image + cut-out", "tiles": prop_tiles}]})
 
     plate_rows = []
     for loc in db["locations"].find({"projectId": pid}).sort("createdAt", 1):
         pl = loc.get("plate") or {}
-        if not (pl.get("approved") and pl.get("assetId")):
+        if not wanted(f"loc:{loc['key']}:plate", pl):
             continue
         a, img = load(pl["assetId"])
         h = int(PLATE_W * 3 / 8)
@@ -251,11 +268,13 @@ def media_contact_sheet(payload: dict, ctx) -> dict:
         gl = pl.get("groundLine") or {}
         plate_rows.append({"label": f"{loc['key']}  ·  band {loc.get('band')}  ·  ground line {gl.get('frac')}", "tiles": tiles, "wide": True})
         count += 1
-    sections.append({"heading": "Location plates (+ render-time mood walls)", "rows": plate_rows})
+    if plate_rows:
+        sections.append({"heading": "Location plates (+ render-time mood walls)", "rows": plate_rows})
 
-    title = f"Kathavani M2 - approved Cast & World - {project.get('title', {}).get('en') or pid}"
-    sheet = build_sheet(sections, title, f"{count} approved slots · project {pid}")
-    out = review / "m2-contact-sheet.png"
+    title = payload.get("title") or f"Kathavani M2 - approved Cast & World - {project.get('title', {}).get('en') or pid}"
+    sheet = build_sheet(sections, title, f"{count} slots · project {pid}")
+    stem = "".join(ch for ch in (payload.get("name") or "m2-contact-sheet") if ch.isalnum() or ch in "-_")
+    out = review / f"{stem}.png"
     sheet.save(out)
     return {"sheet": rel_storage(storage, out), "approvedSlots": count, "flips": gifs, "size": list(sheet.size)}
 

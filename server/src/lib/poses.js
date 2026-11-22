@@ -2,10 +2,13 @@
 // may only use these names. Long animals (heightKey "<name>Length", e.g. a crocodile) get body-appropriate
 // descriptions: the §2.3 table is written for upright figures ("one front paw/hand raised").
 
-export const PAIRS = ['talk', 'walk', 'swim', 'run']
-export const SINGLES = ['scared', 'happy', 'sad', 'angry', 'sit']
-export const BEHAVIORS = ['idle', 'talk', 'walk_in', 'walk_out', 'hop', 'tremble', 'sink', 'jab', 'swim']
-export const IDLE_POSES = ['happy', 'angry', 'sad', 'sit'] // `pose` on idle/jab/hop shots may replace talk_a
+export const PAIRS = ['talk', 'walk', 'swim', 'run', 'laugh', 'bite']
+export const SINGLES = ['scared', 'happy', 'sad', 'angry', 'sit', 'caught', 'eat']
+// laugh / bite (M2 review): pair behaviours like talk; while speaking they swap on the voice RMS.
+export const BEHAVIORS = ['idle', 'talk', 'walk_in', 'walk_out', 'hop', 'tremble', 'sink', 'jab', 'swim', 'laugh', 'bite']
+/** Behaviours a speaking character may have (its mouth/jaw pair swaps on the line's RMS). */
+export const SPEAKING_BEHAVIORS = ['talk', 'laugh', 'bite']
+export const IDLE_POSES = ['happy', 'angry', 'sad', 'sit', 'caught', 'eat'] // `pose` on idle/jab/hop shots may replace talk_a
 
 const UPRIGHT = {
   talk: {
@@ -24,11 +27,21 @@ const UPRIGHT = {
     a: 'running to the right, legs stretched front and back',
     change: 'the legs: now gathered under the body mid-stride. Everything else is identical.',
   },
+  laugh: {
+    a: 'standing upright, head tilted back, both front paws on the belly, mouth closed in a grin',
+    change: 'the head and jaw: the head tips further back and the mouth is wide open, laughing. Everything else is identical.',
+  },
+  bite: {
+    a: 'standing, jaws clamped shut on something, head low',
+    change: 'the jaws and head: gripping tighter, the head pulled back and twisted slightly. Everything else is identical.',
+  },
   scared: 'crouching low, knees bent, both front paws/hands raised in front of the face, tail tucked',
   happy: 'standing, arms raised high in joy',
   sad: 'standing, head bowed, shoulders and arms hanging',
   angry: 'leaning forward, one arm thrust out, legs braced',
-  sit: 'sitting on the ground, legs folded',
+  sit: 'sitting upright on its haunches, legs folded under the body, front paws resting in front',
+  caught: 'standing on one hind leg, the other hind leg stretched far back as if pulled, body leaning forward, front paws flailing, tail up',
+  eat: 'sitting, holding a half-moon slice of watermelon in both front paws up to the open mouth',
 }
 
 const LONG = {
@@ -40,6 +53,10 @@ const LONG = {
   walk: {
     a: 'crawling to the right on short legs, front left leg and back right leg forward',
     change: 'the legs only: now the front right leg and back left leg are forward. Head, body, tail and pattern are identical.',
+  },
+  bite: {
+    a: 'lying flat on its belly, head raised, jaws clamped shut',
+    change: 'the jaws and head: the head pulled back and twisted, jaws gripping tighter. Body, legs, tail and pattern are identical.',
   },
   scared: 'pressed flat to the ground, head lowered, tail curled in',
   happy: 'lying on its belly, head and tail raised high, mouth open in a grin',
@@ -83,6 +100,8 @@ export function framesForCast({ behavior, pose }) {
     case 'swim':
     case 'sink': return ['swim_a', 'swim_b']
     case 'tremble': return ['scared']
+    case 'laugh': return ['laugh_a', 'laugh_b']
+    case 'bite': return ['bite_a', 'bite_b']
     default: return pose && SINGLES.includes(pose) ? [pose] : ['talk_a']
   }
 }

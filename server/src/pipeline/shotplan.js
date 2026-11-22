@@ -7,7 +7,7 @@ import { generateJsonWithFallback } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { LlmShotPlanSchema } from '../lib/schemas/shotplan.js'
 import { checkShotPlan, isAquatic, screenplayContext } from '../lib/shotplanChecks.js'
-import { BEHAVIORS, IDLE_POSES } from '../lib/poses.js'
+import { BEHAVIORS, IDLE_POSES, SPEAKING_BEHAVIORS } from '../lib/poses.js'
 import { scanAudioLibrary, audioTags } from '../lib/audioLibrary.js'
 import { initCast, loadCast } from './cast.js'
 import { scriptModels } from './screenplay.js'
@@ -20,6 +20,7 @@ export async function shotplanContext(project, cast) {
     characters: cast.characters,
     propKeys: cast.props.map((p) => p.key),
     locationKeys: cast.locations.map((l) => l.key),
+    requiredProps: Object.fromEntries(cast.locations.map((l) => [l.key, l.requiredProps ?? []])),
     tags,
   }
 }
@@ -32,21 +33,22 @@ function promptVars(project, cast, tags) {
     propKeys: cast.props.map((p) => p.key).join(', ') || '(none)',
     behaviors: BEHAVIORS.join(' | '),
     idlePoses: IDLE_POSES.join(' | '),
+    speakingBehaviors: SPEAKING_BEHAVIORS.join(' | '),
     ambienceTags: tags.ambience.join(', ') || '(none)',
     sfxTags: tags.sfx.join(', ') || '(none)',
     characters: cast.characters.map((c) => `- ${c.key}, ${c.kind}, aquatic: ${isAquatic(c) ? 'yes' : 'no'}, ${c.visualDescription}`).join('\n'),
     props: cast.props.map((p) => `- ${p.key}: ${p.description}`).join('\n') || '(none)',
-    locations: cast.locations.map((l) => `- ${l.key}, ${l.band}: ${l.description}`).join('\n'),
+    locations: cast.locations.map((l) => `- ${l.key}, ${l.band}: ${l.description}${l.requiredProps?.length ? ` (always shows ${l.requiredProps.join(', ')})` : ''}`).join('\n'),
     screenplay,
   }
 }
 
 export const toShotDoc = (s, i, { projectId, planId }) => ({
   projectId, planId, archived: false, shotId: s.id ?? `s${i + 1}`, order: i, beatId: s.beatId ?? null, lineIds: s.lineIds ?? [],
-  purpose: s.purpose, locationKey: s.locationKey, shotSize: s.shotSize, mood: s.mood,
-  props: (s.props ?? []).map((p) => ({ ...p, offset: { x: 0, y: 0 } })),
-  cast: (s.cast ?? []).map((c) => ({ ...c, pose: c.pose ?? null, offset: { x: 0, y: 0 } })),
-  camera: s.camera, transition: s.transition, ambienceTag: s.ambienceTag ?? null, ambients: s.ambients ?? [], sfx: s.sfx ?? [],
+  purpose: s.purpose, locationKey: s.locationKey, shotSize: s.shotSize ?? 'wide', mood: s.mood ?? 'day',
+  props: (s.props ?? []).map((p) => ({ ...p, offset: p.offset ?? { x: 0, y: 0 } })),
+  cast: (s.cast ?? []).map((c) => ({ ...c, pose: c.pose ?? null, on: c.on ?? null, offset: c.offset ?? { x: 0, y: 0 } })),
+  camera: s.camera ?? { move: 'hold', intensity: 1 }, transition: s.transition ?? 'cut', ambienceTag: s.ambienceTag ?? null, ambients: s.ambients ?? [], sfx: s.sfx ?? [],
   plannedSeconds: s.plannedSeconds ?? 4,
   interaction: { needed: Boolean(s.interaction?.needed), description: s.interaction?.description_en ?? s.interaction?.description ?? '' },
 })

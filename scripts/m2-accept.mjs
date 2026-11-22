@@ -115,7 +115,8 @@ async function regen(slot, note) {
   const u0 = await usage()
   const m = await api('GET', `/projects/${PID}/manifest`)
   const est = m.items.find((i) => i.slot === slot)?.estNeurons ?? null
-  const { jobId } = await api('POST', `/projects/${PID}/slots/${enc(slot)}/generate`, note ? { note } : {})
+  const attempts = process.env.ATTEMPTS ? Number(process.env.ATTEMPTS) : undefined
+  const { jobId } = await api('POST', `/projects/${PID}/slots/${enc(slot)}/generate`, { ...(note ? { note } : {}), ...(attempts ? { attempts } : {}) })
   const [j] = await waitJobs([jobId], slot)
   const u1 = await usage()
   console.log(`${j.status} ${slot}: ${j.result ? `${j.result.neurons} n, judge ${j.result.judge?.verdict} ${(j.result.judge?.issues ?? []).join(', ')}` : j.error?.message}`)

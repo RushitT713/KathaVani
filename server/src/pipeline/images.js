@@ -78,7 +78,7 @@ const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
  * @param {{projectId, slot, note?, batchId?}} payload
  * @param {object} deps  test seams: { generateImage, judgeImage, usage }
  */
-export async function runImageGenerate({ projectId, slot, note = null, batchId = null }, ctx, deps = {}) {
+export async function runImageGenerate({ projectId, slot, note = null, batchId = null, attempts = null }, ctx, deps = {}) {
   const gen = deps.generateImage ?? generateImage
   const judge = deps.judgeImage ?? judgeImage
   const usage = deps.usage ?? usageToday
@@ -89,7 +89,7 @@ export async function runImageGenerate({ projectId, slot, note = null, batchId =
   const parsed = parseSlot(slot)
   const { doc } = await loadOwner(projectId, parsed)
   const preset = await presetFor(project)
-  const spec = slotPromptSpec(parsed, { preset, character: doc, prop: doc, location: doc, note })
+  const spec = slotPromptSpec(parsed, { preset, character: doc, prop: doc, location: doc, note, accentKey: project.style?.accent })
   const refs = await resolveRefs(parsed, doc, spec.refRoles)
   const sizes = spec.sizes ?? [{ width: spec.width, height: spec.height }]
   const refDims = refs.map((r) => fitRef(r.asset.width ?? 1024, r.asset.height ?? 1024))
@@ -99,7 +99,8 @@ export async function runImageGenerate({ projectId, slot, note = null, batchId =
   // A _b keeps its _a's seed (S1e pair trick); a retry moves to the next seed.
   const isSheet = parsed.part === 'sheet'
   const seeds = isSheet ? [randomSeed(), randomSeed()] : [parsed.frame?.endsWith('_b') && refs[0]?.seed != null ? refs[0].seed : randomSeed()]
-  const maxAttempts = isSheet ? 1 : MAX_ATTEMPTS
+  // `attempts` caps judge retries for this request (e.g. 1 = exactly one paid image when the budget is tight).
+  const maxAttempts = isSheet ? 1 : Math.min(MAX_ATTEMPTS, attempts ?? MAX_ATTEMPTS)
   await ensureBudget(est() * seeds.length, { usage })
 
   const stem = slotFileStem(parsed)

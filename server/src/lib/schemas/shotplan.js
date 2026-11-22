@@ -25,10 +25,11 @@ const ShotCore = {
   cast: z.array(z.object({
     characterKey: str,
     behavior: z.enum(BEHAVIORS),
-    pose: str.nullable().describe('only for idle/jab/hop: happy | angry | sad | sit, else null'),
+    pose: str.nullable().describe('only for idle/jab/hop: happy | angry | sad | sit | caught | eat, else null'),
     anchor: z.enum(ANCHORS),
     facing: z.enum(FACINGS),
     z: zInt,
+    on: str.nullable().describe('characterKey whose back this character rides (e.g. jackal sit on crocodile swim), else null'),
   })),
   camera: z.object({ move: z.enum(CAMERA_MOVES), intensity: zInt.min(1).max(3) }),
   transition: z.enum(TRANSITIONS),
@@ -53,7 +54,13 @@ export const ShotPatchSchema = z.object({
   ...ShotCore,
   props: z.array(z.object({ propKey: str, anchor: z.enum(ANCHORS), z: zInt, offset: xy.optional() })),
   cast: z.array(z.object({
-    characterKey: str, behavior: z.enum(BEHAVIORS), pose: str.nullable().optional(), anchor: z.enum(ANCHORS), facing: z.enum(FACINGS), z: zInt, offset: xy.optional(),
+    characterKey: str, behavior: z.enum(BEHAVIORS), pose: str.nullable().optional(), anchor: z.enum(ANCHORS), facing: z.enum(FACINGS), z: zInt, offset: xy.optional(), on: str.nullable().optional(),
   })),
   interaction: z.object({ needed: z.boolean(), description: str }),
 }).partial().strict()
+
+/** PUT /shots: a whole revised plan (a new plan version; the old one is archived). */
+export const ShotPlanPutSchema = z.object({
+  note: z.string().max(400).optional(),
+  shots: z.array(ShotPatchSchema.extend({ id: str }).required({ lineIds: true, purpose: true, locationKey: true, cast: true, props: true, camera: true })).min(1).max(60),
+}).strict()

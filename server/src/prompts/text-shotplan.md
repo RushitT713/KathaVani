@@ -7,15 +7,18 @@ Return `shots` in screenplay order. Each shot:
 - `shotSize`: wide | medium | close (the tallest cast member stands at about 20 % / 35 % / 50 % of the frame height).
 - `mood`: day | drama | night (the wall colour). Change mood only on a story turn (danger, betrayal, climax → drama; night or secrecy → night). Consecutive shots usually share it.
 - `props`: objects on screen, only from {{propKeys}}; each `{propKey, anchor, z}`.
-- `cast`: characters on screen, only from the characters below; each `{characterKey, behavior, pose, anchor, facing, z}`.
-  - `behavior`: {{behaviors}}. A character speaking a line in this shot must be `talk`; non-speakers are `idle` (or `tremble` when scared, `jab`/`hop` for a sudden action). `walk_in` / `walk_out` for entering/leaving; `swim` / `sink` only for aquatic characters.
+- `cast`: characters on screen, only from the characters below; each `{characterKey, behavior, pose, anchor, facing, z, on}`.
+  - `behavior`: {{behaviors}}. A character speaking a line in this shot must be one of {{speakingBehaviors}} (`laugh` for a gloating line, `bite` when its jaws hold something while it speaks); non-speakers are `idle` (or `tremble` when scared, `jab`/`hop` for a sudden action, `bite` to keep holding). `walk_in` / `walk_out` for entering/leaving; `swim` / `sink` only for aquatic characters.
   - `pose`: null, except on `idle`/`jab`/`hop` where one of {{idlePoses}} may replace the neutral standing frame when the emotion calls for it.
+  - `on`: the characterKey whose back this character rides (e.g. one character sits on another that swims); else null. Never paint two characters together.
   - `anchor`: left | center-left | center | center-right | right. `facing`: left | right. Characters in a dialogue face each other. `z`: higher is in front.
 - `camera`: `{move, intensity 1–3}`, move = hold | push-in | pull-out | pan-left | pan-right. `dialogue` shots are always `hold`; pans/pushes only on establishing, travel and transition shots.
 - `transition` into the next shot: cut | dissolve | dip-black (dip-black only between scenes or across time).
 - `ambienceTag`: one of {{ambienceTags}} or null. `ambients`: any of river | birds | sun | tree_sway | fire, only where the location/props support them (river only by a river band, tree_sway only with a tree prop). `sfx`: `{tag, atLineId}` with tags only from {{sfxTags}}.
 - `plannedSeconds`: about 1.6 Gujarati words per second of speech + 1 s; 3–4 s for a shot without lines.
-- `interaction`: `{needed, description_en}`. needed = true only for physical contact or an object handover (at most 3 in the video); otherwise false and "".
+- `interaction`: `{needed, description_en}`. Keep needed = false: contact is staged with separate cut-outs placed close together (anchors), riding with `on`.
+
+Every story-critical moment gets its own shot, staged with the poses and props that show it (e.g. a trap closing, a trick, an escape). A shot without lines (2–3 s, purpose transition) may show a silent moment between two lines.
 
 Never invent characters, props, locations, behaviours, poses or audio tags outside these lists.
 

@@ -3,6 +3,7 @@
 import { render, renderPrompt } from './template.js'
 import { BAND_TEXT, PLATE_SIZES, PROP_SIZE, characterSize, poseText, sheetPose } from './poses.js'
 
+const ACCENT_HEX = { ochre: '#D9A441', saffron: '#E07A2E' }
 const tidy = (s) => s.split('\n').map((l) => l.trim()).filter(Boolean).join('\n')
 const noteLine = (note) => (note?.trim() ? `Note: ${note.trim().replace(/\.?$/, '.')}` : '')
 
@@ -18,7 +19,7 @@ function styleVars(preset) {
  *   refRoles names the reference images in order (the caller resolves them to approved assets):
  *   'sheet' (approved sheet) or `pose:<x>_a` (the approved _a frame).
  */
-export function slotPromptSpec(parsed, { preset, character, prop, location, note }) {
+export function slotPromptSpec(parsed, { preset, character, prop, location, note, accentKey = 'saffron' }) {
   const vars = { ...styleVars(preset), NOTE: noteLine(note) }
   if (parsed.part === 'sheet') {
     const size = characterSize(character.heightKey)
@@ -58,12 +59,14 @@ export function slotPromptSpec(parsed, { preset, character, prop, location, note
   }
   if (parsed.part === 'image') {
     const size = PROP_SIZE[prop.size] ?? PROP_SIZE.tall
+    const accent = prop.palette === 'accent'
+    const template = accent ? 'image-prop-accent' : 'image-prop'
     return {
-      template: 'image-prop',
-      prompt: tidy(renderPrompt('image-prop', { ...vars, prop })),
+      template,
+      prompt: tidy(renderPrompt(template, { ...vars, prop: { ...prop, colours: prop.colours ?? `the story accent ${ACCENT_HEX[accentKey] ?? ''}` } })),
       refRoles: [],
       ...size,
-      intent: `one prop: ${prop.description}`,
+      intent: `one prop: ${prop.description}${accent ? ` (the one coloured object: ${prop.colours}; colour is expected here)` : ''}`,
       judgeKind: 'prop',
     }
   }

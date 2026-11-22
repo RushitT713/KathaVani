@@ -10,8 +10,8 @@ const MOODS = ['day', 'drama', 'night']
 const MOVES = ['hold', 'push-in', 'pull-out', 'pan-left', 'pan-right']
 const TRANSITIONS = ['cut', 'dissolve', 'dip-black']
 const ANCHORS = ['left', 'center-left', 'center', 'center-right', 'right']
-const BEHAVIORS = ['idle', 'talk', 'walk_in', 'walk_out', 'hop', 'tremble', 'sink', 'jab', 'swim']
-const POSES = ['', 'happy', 'angry', 'sad', 'sit']
+const BEHAVIORS = ['idle', 'talk', 'walk_in', 'walk_out', 'hop', 'tremble', 'sink', 'jab', 'swim', 'laugh', 'bite']
+const POSES = ['', 'happy', 'angry', 'sad', 'sit', 'caught', 'eat']
 const EDITABLE = ['purpose', 'locationKey', 'shotSize', 'mood', 'props', 'cast', 'camera', 'transition']
 
 const pick = (s) => Object.fromEntries(EDITABLE.map((k) => [k, structuredClone(s[k])]))
@@ -33,7 +33,7 @@ function ShotRow({ projectId, shot, lines, characters, props, locations }) {
   const setProp = (i, patch) => set({ props: draft.props.map((p, j) => (j === i ? { ...p, ...patch } : p)) })
   const missingChars = characters.filter((c) => !draft.cast.some((x) => x.characterKey === c.key))
   const missingProps = props.filter((p) => !draft.props.some((x) => x.propKey === p.key))
-  const save = () => act.mutate({ path: `/shots/${shot.shotId}`, method: 'PATCH', body: { ...draft, cast: draft.cast.map((c) => ({ ...c, pose: c.pose || null })) } })
+  const save = () => act.mutate({ path: `/shots/${shot.shotId}`, method: 'PATCH', body: { ...draft, cast: draft.cast.map((c) => ({ ...c, pose: c.pose || null, on: c.on || null })) } })
 
   return (
     <tr className={dirty ? 'dirty' : ''}>
@@ -64,6 +64,7 @@ function ShotRow({ projectId, shot, lines, characters, props, locations }) {
             {['idle', 'jab', 'hop'].includes(c.behavior) && <Select label={`${c.characterKey} pose`} value={c.pose ?? ''} options={POSES} onChange={(v) => setCast(i, { pose: v || null })} />}
             <Select label={`${c.characterKey} anchor`} value={c.anchor} options={ANCHORS} onChange={(v) => setCast(i, { anchor: v })} />
             <Select label={`${c.characterKey} facing`} value={c.facing} options={['left', 'right']} onChange={(v) => setCast(i, { facing: v })} />
+            {draft.cast.length > 1 && <Select label={`${c.characterKey} rides on`} value={c.on ?? ''} options={['', ...draft.cast.filter((x) => x.characterKey !== c.characterKey).map((x) => x.characterKey)]} onChange={(v) => setCast(i, { on: v || null })} />}
             <button className="link-btn danger" aria-label={`Remove ${c.characterKey}`} onClick={() => set({ cast: draft.cast.filter((_, j) => j !== i) })}>✕</button>
           </div>
         ))}

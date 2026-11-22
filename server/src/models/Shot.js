@@ -17,7 +17,7 @@ const shotSchema = new mongoose.Schema(
     shotSize: { type: String, default: 'wide' },
     mood: { type: String, default: 'day' },
     props: [{ _id: false, propKey: String, anchor: String, z: Number, offset: xy }],
-    cast: [{ _id: false, characterKey: String, behavior: String, pose: { type: String, default: null }, anchor: String, facing: String, z: Number, offset: xy }],
+    cast: [{ _id: false, characterKey: String, behavior: String, pose: { type: String, default: null }, anchor: String, facing: String, z: Number, offset: xy, on: { type: String, default: null } }],
     camera: { move: { type: String, default: 'hold' }, intensity: { type: Number, default: 1 } },
     transition: { type: String, default: 'cut' },
     ambienceTag: { type: String, default: null },

@@ -158,7 +158,8 @@ test('manifest: sheet + talk_a always, frames from behaviours, used props/plates
     shots,
   })
   const by = Object.fromEntries(m.items.map((i) => [i.slot, i]))
-  assert.equal(by['char:jackal:sheet'].estNeurons, 208.4) // 2 seeds × 104.2
+  assert.equal(by['char:jackal:sheet'].estFirst, 208.4) // 2 seeds × 104.2
+  assert.equal(by['char:jackal:sheet'].estNeurons, 312.6) // × the 1.5 retry factor (approved M2 review)
   assert.equal(by['char:jackal:pose:talk_b'].ready, true) // talk_a approved
   assert.equal(by['char:crocodile:pose:swim_a'].ready, false)
   assert.match(by['char:crocodile:pose:swim_a'].blockedBy, /sheet/)
@@ -265,4 +266,33 @@ test('audio tags, voice style string, default voices, budget pause', () => {
   assert.equal(p.code, 'budget_paused')
   assert.ok(p.retryAfterMs > 0)
   assert.equal(render('{{NOTE}}x', { NOTE: '' }), 'x')
+})
+
+test('M2 review: laugh/bite pairs and caught/eat singles; speaking with bite/laugh is allowed', () => {
+  assert.deepEqual(framesForCast({ behavior: 'bite' }), ['bite_a', 'bite_b'])
+  assert.deepEqual(framesForCast({ behavior: 'laugh' }), ['laugh_a', 'laugh_b'])
+  assert.deepEqual(framesForCast({ behavior: 'idle', pose: 'caught' }), ['caught'])
+  assert.match(poseText('bite_b', croc).change, /gripping tighter/)
+  assert.match(poseText('caught', jackal).description, /stretched far back/)
+  const sp = validScreenplay({ bodyLines: 2 })
+  const ids = lineIds(sp)
+  const s = (id, l, cast, extra = {}) => ({ id, lineIds: l, purpose: 'dialogue', locationKey: 'river', shotSize: 'wide', mood: 'day', props: [], cast, camera: { move: 'hold', intensity: 1 }, sfx: [], ambients: [], interaction: { needed: false }, ...extra })
+  const c = (k, behavior, extra = {}) => ({ characterKey: k, behavior, pose: null, anchor: 'center', facing: 'right', z: 1, ...extra })
+  const r = checkShotPlan({ shots: [
+    s('s1', ids.slice(0, 2), [c('crocodile', 'bite'), c('jackal', 'idle', { pose: 'caught' })]),
+    s('s2', ids.slice(2), [c('crocodile', 'swim'), c('jackal', 'laugh', { on: 'crocodile' })]),
+  ] }, { ...ctxFor(sp), requiredProps: { river: ['banyan'] } })
+  assert.deepEqual(r.errors, [])
+  assert.equal(r.shots[0].cast[0].behavior, 'bite') // speaking crocodile keeps its grip
+  assert.equal(r.shots[0].cast[1].pose, 'caught')
+  assert.deepEqual(r.shots[1].props.map((p) => p.propKey), ['banyan']) // landmark prop added
+  const bad = checkShotPlan({ shots: [s('s1', ids, [c('crocodile', 'talk'), c('jackal', 'idle', { on: 'hippo' })])] }, ctxFor(sp))
+  assert.match(bad.errors.join(' '), /jackal is "on" hippo, who is not in this shot/)
+})
+
+test('accent prop: colour exception prompt, colour expected by the judge intent', () => {
+  const p = slotPromptSpec(parseSlot('prop:watermelon_patch'), { preset, accentKey: 'saffron', prop: { key: 'watermelon_patch', description: '3–4 striped melons', size: 'wide', palette: 'accent', colours: 'green rind, saffron #E07A2E flesh' } })
+  assert.equal(p.template, 'image-prop-accent')
+  assert.match(p.prompt, /one exception to "only white paint": paint it in flat solid colours, green rind, saffron #E07A2E flesh/)
+  assert.match(p.intent, /colour is expected/)
 })
