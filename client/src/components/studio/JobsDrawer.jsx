@@ -10,6 +10,11 @@ const JOB_NAMES = {
   'screenplay.analyse': 'Analyse story',
   'screenplay.treatments': 'Treatments',
   'screenplay.draft': 'Draft → critique → revise',
+  'shotplan.generate': 'Shot plan',
+  'image.generate': 'Image',
+  'media.cutout': 'Cut-out (worker)',
+  'media.plate': 'Plate split (worker)',
+  'voice.audition': 'Voice audition',
 }
 const time = (d) => (d ? new Date(d).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '')
 
@@ -52,10 +57,11 @@ export default function JobsDrawer({ projectId }) {
             return (
               <li key={j._id} className={`job job-${j.status}`}>
                 <div className="row">
-                  <b>{JOB_NAMES[j.type] ?? j.type}</b>
+                  <b>{JOB_NAMES[j.type] ?? j.type}{(j.payload?.slot ?? j.payload?.target) && <span className="mono"> {j.payload.slot ?? j.payload.target}</span>}</b>
                   <span className="header-spacer" />
-                  <span className={`chip chip-job-${j.status}`}>{j.status}</span>
+                  <span className={`chip chip-job-${j.status}`}>{j.pausedUntil && j.status === 'queued' ? 'paused' : j.status}</span>
                 </div>
+                {j.pausedUntil && j.status === 'queued' && <div className="small warn-text">Paused until {new Date(j.pausedUntil).toLocaleString('en-IN', { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</div>}
                 {['queued', 'running'].includes(j.status) && <div className="bar"><i style={{ width: `${j.progress ?? 0}%` }} /></div>}
                 <div className="muted small">{time(j.createdAt)} · attempt {j.attempts}/{j.maxAttempts}{last ? ` · ${last}` : ''}</div>
                 {j.error && (

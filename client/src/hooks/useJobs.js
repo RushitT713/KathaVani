@@ -19,7 +19,11 @@ export function useJobs(projectId) {
     const active = new Set(jobs.filter((j) => ACTIVE.includes(j.status)).map((j) => j._id))
     const settled = [...prevActive.current].some((id) => !active.has(id))
     prevActive.current = active
-    if (settled) qc.invalidateQueries({ queryKey: projectKey(projectId) })
+    if (settled) {
+      qc.invalidateQueries({ queryKey: projectKey(projectId) })
+      qc.invalidateQueries({ queryKey: ['cast', projectId] })
+      qc.invalidateQueries({ queryKey: ['g3', projectId] })
+    }
   }, [query.data, projectId, qc])
   return query
 }

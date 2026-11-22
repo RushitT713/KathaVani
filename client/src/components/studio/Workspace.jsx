@@ -8,6 +8,7 @@ import JobsDrawer from './JobsDrawer'
 import SourceStage from './SourceStage'
 import ScreenplayStage from './ScreenplayStage'
 import LockedStage from './LockedStage'
+import CastStage from './cast/CastStage'
 
 export default function Workspace() {
   const { id, stage } = useParams()
@@ -47,7 +48,8 @@ export default function Workspace() {
         </div>
         {current.key === 'source' && <SourceStage project={p} />}
         {current.key === 'screenplay' && <ScreenplayStage project={p} />}
-        {!['source', 'screenplay'].includes(current.key) && <LockedStage project={p} stage={current} />}
+        {current.key === 'cast' && <CastStage project={p} />}
+        {!['source', 'screenplay', 'cast'].includes(current.key) && <LockedStage project={p} stage={current} />}
       </main>
       {drawerOpen && <JobsDrawer projectId={id} />}
     </div>

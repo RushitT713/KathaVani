@@ -27,6 +27,7 @@ export default function StudioShell() {
         <Link className="lg" to="/dashboard">કથાવાણી</Link>
         <span className="label">Studio</span>
         <span className="header-spacer" />
+        <Link className="btn alt sm" to="/dashboard/settings">Settings</Link>
         <Link className="btn alt sm" to="/">← Website</Link>
         <button className="btn alt sm" onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
           {theme === 'dark' ? 'Light mode' : 'Dark mode'}
