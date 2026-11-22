@@ -7,9 +7,9 @@ from PIL import Image, ImageDraw
 
 from kv_worker.media.border import render_border
 from kv_worker.media.heights import base_px, figure_px, load_heights
-from kv_worker.media.plate import MOODS, detect_plate_frame, ground_line, mood_preview, split_plate, trim_frame
+from kv_worker.media.plate import plate_band, MOODS, detect_plate_frame, ground_line, mood_preview, split_plate, trim_frame
 
-WALL = (139, 74, 43)
+WALL = (157, 17, 0)  # the ChatGPT red, #9D1100
 WHITE = (240, 236, 228)
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -45,7 +45,7 @@ def test_texture_is_normalised_and_mood_recolours_without_touching_paint():
     assert 120 < np.median(t) < 136  # wall ≈ 1.0 (128)
     day = np.asarray(mood_preview(paint, tex, MOODS["day"], max_w=4096), np.float32)
     night = np.asarray(mood_preview(paint, tex, MOODS["night"], max_w=4096), np.float32)
-    assert abs(day[20, 20, 0] - 139) < 15 and night[20, 20, 2] > night[20, 20, 0]  # wall recoloured
+    assert abs(day[20, 20, 0] - 157) < 15 and night[20, 20, 2] > night[20, 20, 0]  # wall recoloured
     assert np.abs(day[gy + 2, 500] - night[gy + 2, 500]).max() < 6  # paint unchanged
 
 
@@ -93,3 +93,16 @@ def test_heights_scale_and_overrides():
     # wide shot, jackal tallest → jackal is 20 % of the frame
     assert round(figure_px(t, "jackal", "wide", "jackal", 1080)) == 216
     assert round(figure_px(t, "human", "medium", "jackal", 1080)) == round(0.32 * 1080 / 0.7)
+
+
+def test_plate_band_is_the_densest_cluster_under_the_ground_stroke():
+    a = np.zeros((900, 400), np.float32)
+    a[600:603] = 1.0  # ground stroke
+    a[672:676, ::3] = 1.0  # a faint first wave (34 % cover)
+    a[700:704, ::3] = 1.0
+    a[720:724, ::2] = 1.0  # denser rows further down
+    a[840:845, ::10] = 1.0  # a lone small mark far below (10 %): its own cluster
+    band = plate_band(a, 600)
+    assert band["found"] and band["y0"] == 672 and 723 <= band["y1"] < 840
+    assert not plate_band(np.zeros((100, 100), np.float32), 40)["found"]
+    assert not plate_band(a, None)["found"]

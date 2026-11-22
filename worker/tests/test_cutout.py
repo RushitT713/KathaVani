@@ -4,7 +4,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from kv_worker.media.cutout import (
-    colour_cut, DAY_WALL, PAD, bbox, brightness_cut, crop_ground_stroke, cut_any, has_useful_alpha, is_wall_image, outline_shadow, union,
+    DAY_WALL, PAD, bbox, brightness_cut, crop_ground_stroke, cut_any, has_useful_alpha, is_wall_image, outline_shadow, union,
 )
 
 WHITE = (240, 236, 228)
@@ -104,16 +104,3 @@ def test_upload_modes():
     cut, info = cut_any(rgba)
     assert info["mode"] == "alpha" and cut.getpixel((50, 50))[0] == 200  # colours kept for real cut-out uploads
     assert cut_any(figure(wall()))[1]["mode"] == "brightness"
-
-
-def test_colour_cut_keeps_the_accent_prop_colours():
-    img = wall()
-    d = ImageDraw.Draw(img)
-    d.ellipse([100, 120, 300, 280], fill=(46, 125, 50))  # green rind
-    d.ellipse([140, 150, 260, 250], fill=(224, 122, 46))  # saffron flesh #E07A2E
-    cut, info = colour_cut(img)
-    assert info["mode"] == "colour"
-    px = cut.getpixel((200, 200))
-    assert px[3] > 240 and abs(px[0] - 224) < 6 and abs(px[1] - 122) < 6
-    assert cut.getpixel((110, 200))[1] > 100  # rind stays green
-    assert cut.getpixel((20, 20))[3] == 0

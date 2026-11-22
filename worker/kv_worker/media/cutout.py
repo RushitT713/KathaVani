@@ -1,8 +1,8 @@
 """Warli cut-outs (S1e, PROMPTS §2.7): brightness alpha + paint #F3EDE2 x brush texture + 3 px dark outline + soft shadow.
 
-Every generated figure is white paint on the day wall #8B4A2B, so the alpha comes from luminance above the wall
-key. Setting the RGB to the paint colour (x a subtle brush texture) enforces "white only": a red mouth or black
-nose dot simply drops out. The outline (the wall colour darkened) + soft shadow keeps white figures readable on a
+Every figure is white paint on the day wall (the ChatGPT red #9D1100), so the alpha comes from luminance above the
+wall key. Setting the RGB to the paint colour (x a subtle brush texture) enforces "white only": a red mouth or black
+nose dot simply drops out. There is no coloured object any more (the accent-prop exception was dropped 2026-11-23). The outline (the wall colour darkened) + soft shadow keeps white figures readable on a
 white-stroked plate. Uploads that are not white-on-wall fall back to their own alpha or to rembg.
 """
 
@@ -12,7 +12,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 PAINT = np.array([243, 237, 226], np.float32)  # #F3EDE2
-DAY_WALL = (139, 74, 43)  # #8B4A2B
+DAY_WALL = (157, 17, 0)  # #9D1100: median wall of the three ChatGPT plates (DECISIONS 2026-11-23)
 LUMA = np.array([0.299, 0.587, 0.114], np.float32)
 
 LO, SPAN = 25.0, 70.0  # alpha = smoothstep((lum - key_lum - LO) / SPAN)
@@ -58,23 +58,6 @@ def brightness_cut(img: Image.Image, whole_key: bool = False, lo: float = LO, sp
     rgba = np.dstack([rgb, alpha * 255]).astype(np.uint8)
     info = {"mode": "brightness", "key": [int(v) for v in key], "keyLum": round(key_lum, 1), "paintP5P99": [round(float(p_lo), 1), round(float(p_hi), 1)]}
     return Image.fromarray(rgba, "RGBA"), info
-
-
-def colour_cut(img: Image.Image, lo: float = 30.0, span: float = 50.0) -> tuple[Image.Image, dict]:
-    """The one coloured object (accent prop, M2 review exception): alpha from the colour distance to the wall key, so
-    green rind and saffron flesh are kept as painted (no white repaint). Same speck removal as brightness_cut."""
-    a = np.asarray(img.convert("RGB"), np.float32)
-    key = wall_key(a)
-    dist = np.linalg.norm(a - key[None, None], axis=2)
-    alpha = smoothstep((dist - lo) / span)
-    am = Image.fromarray((alpha * 255).astype(np.uint8))
-    keep = (
-        am.filter(ImageFilter.MinFilter(OPEN_PX)).filter(ImageFilter.MaxFilter(OPEN_PX))
-        .point(lambda v: 255 if v > 64 else 0).filter(ImageFilter.MaxFilter(KEEP_DILATE_PX))
-    )
-    am = Image.fromarray(np.minimum(np.asarray(am), np.asarray(keep))).filter(ImageFilter.GaussianBlur(ALPHA_BLUR))
-    rgba = np.dstack([a, np.asarray(am, np.float32)]).astype(np.uint8)
-    return Image.fromarray(rgba, "RGBA"), {"mode": "colour", "key": [int(v) for v in key]}
 
 
 def outline_shadow(cut: Image.Image, wall=DAY_WALL, px: int = OUTLINE_PX, pad: int = PAD) -> Image.Image:

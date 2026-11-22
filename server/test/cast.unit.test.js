@@ -37,7 +37,7 @@ test('no Ornamental Folk text in any active prompt template', () => {
 test('sheet prompt: STYLE_CORE + CHARACTER_FRAME + subject + AVOID, no refs; long animals 1024×512', () => {
   const s = slotPromptSpec(parseSlot('char:jackal:sheet'), { preset, character: jackal })
   assert.ok(s.prompt.startsWith(preset.styleCore))
-  assert.match(s.prompt, /#8B4A2B/)
+  assert.match(s.prompt, /#9D1100/)
   assert.match(s.prompt, /Subject: a jackal standing upright/)
   assert.match(s.prompt, /Pose: standing, neutral, mouth closed\./)
   assert.ok(s.prompt.endsWith(preset.avoid))
@@ -290,9 +290,9 @@ test('M2 review: laugh/bite pairs and caught/eat singles; speaking with bite/lau
   assert.match(bad.errors.join(' '), /jackal is "on" hippo, who is not in this shot/)
 })
 
-test('accent prop: colour exception prompt, colour expected by the judge intent', () => {
-  const p = slotPromptSpec(parseSlot('prop:watermelon_patch'), { preset, accentKey: 'saffron', prop: { key: 'watermelon_patch', description: '3–4 striped melons', size: 'wide', palette: 'accent', colours: 'green rind, saffron #E07A2E flesh' } })
-  assert.equal(p.template, 'image-prop-accent')
-  assert.match(p.prompt, /one exception to "only white paint": paint it in flat solid colours, green rind, saffron #E07A2E flesh/)
-  assert.match(p.intent, /colour is expected/)
+test('props are white-only: one template, no colour exception', () => {
+  const p = slotPromptSpec(parseSlot('prop:watermelon_patch'), { preset, prop: { key: 'watermelon_patch', description: '3–4 striped melons', size: 'wide' } })
+  assert.equal(p.template, 'image-prop')
+  assert.doesNotMatch(p.prompt, /exception|flat solid colours/)
+  assert.match(p.prompt, /#9D1100/)
 })

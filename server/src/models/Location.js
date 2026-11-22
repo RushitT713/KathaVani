@@ -11,6 +11,7 @@ const plateSchema = new mongoose.Schema(
     textureAssetId: { type: ObjectId, ref: 'Asset', default: null }, // L wall luminance, 128 = 1.0
     moodPreviews: { day: { type: ObjectId, default: null }, drama: { type: ObjectId, default: null }, night: { type: ObjectId, default: null } },
     groundLine: { type: Mixed, default: null }, // { found, y, frac, cover } in the (frame-trimmed) plate
+    band: { type: Mixed, default: null }, // { found, y0, y1, frac0, frac1 } rows of the river / field / path band under the ground line
     frame: { type: Mixed, default: null }, // frame detector result incl. wallMarginsIgnored
   },
   { _id: false },

@@ -78,7 +78,7 @@ def build_scene(db, storage, cfg, shot: dict):
     if pl.get("paintAssetId") and pl.get("textureAssetId") and (pl.get("groundLine") or {}).get("y"):
         _, paint = load_asset_image(db, storage, pl["paintAssetId"])
         _, tex = load_asset_image(db, storage, pl["textureAssetId"])
-        plate = {"paint": paint.convert("RGBA"), "texture": tex.convert("L"), "groundY": float(pl["groundLine"]["y"])}
+        plate = {"paint": paint.convert("RGBA"), "texture": tex.convert("L"), "groundY": float(pl["groundLine"]["y"]), "band": pl.get("band")}
         sources["plate"] = [str(pl["paintAssetId"]), str(pl["textureAssetId"])]
     else:
         warnings.append(f"location {shot['locationKey']}: no plate split; plain mood wall used")

@@ -10,7 +10,9 @@ from .cutout import LUMA, brightness_cut, wall_key
 from .frame_detect import detect_frame
 
 WALL_MARGIN_TOLERANCE = 25  # a "margin" within this RGB distance of the wall key is empty wall, not a frame
-MOODS = {"day": (139, 74, 43), "drama": (91, 26, 18), "night": (31, 53, 87)}  # #8B4A2B #5B1A12 #1F3557
+# Day = the median wall of the three ChatGPT plates (plates keep their own wall: day reproduces them). Drama = the same
+# red at 0.55 x value and 0.85 x saturation (HSV). Night = indigo. DECISIONS 2026-11-23.
+MOODS = {"day": (157, 17, 0), "drama": (86, 21, 13), "night": (31, 53, 87)}  # #9D1100 #56150D #1F3557
 TEXTURE_RANGE = (0.7, 1.25)  # wall luminance / key, stored as L = ratio * 128
 
 
@@ -62,6 +64,32 @@ def ground_line(alpha: np.ndarray, lo: float = 0.4, hi: float = 0.92) -> dict:
     return {"found": True, "y": int(top), "frac": round(top / h, 4), "cover": round(float(cover[best]), 3)}
 
 
+def plate_band(alpha: np.ndarray, ground_y: int | None, min_cover: float = 0.05, gap_frac: float = 0.06) -> dict:
+    """The band under the ground line (river waves / field strokes / path dots): rows with at least `min_cover` painted
+    pixels below the ground stroke, grouped into clusters (gaps up to `gap_frac` of the height join); the cluster with
+    the most paint wins. Rows are in the (frame-trimmed) plate, like the ground line."""
+    if ground_y is None:
+        return {"found": False}
+    h = alpha.shape[0]
+    cover = (alpha > 0.5).mean(axis=1)
+    y = int(ground_y)
+    while y < h and cover[y] >= min_cover:  # skip the ground stroke itself, incl. its ragged lower edge
+        y += 1
+    rows = [r for r in range(y, h) if cover[r] >= min_cover]
+    if not rows:
+        return {"found": False}
+    gap = max(2, int(gap_frac * h))
+    clusters, cur = [], [rows[0]]
+    for r in rows[1:]:
+        if r - cur[-1] > gap:
+            clusters.append(cur)
+            cur = []
+        cur.append(r)
+    clusters.append(cur)
+    best = max(clusters, key=lambda c: float(cover[c[0]:c[-1] + 1].sum()))
+    return {"found": True, "y0": int(best[0]), "y1": int(best[-1]), "frac0": round(best[0] / h, 4), "frac1": round((best[-1] + 1) / h, 4)}
+
+
 def split_plate(img: Image.Image) -> tuple[Image.Image, Image.Image, dict]:
     """Paint layer (RGBA white) + wall texture (L, 128 = the key's luminance) + info incl. the ground line."""
     paint, info = brightness_cut(img, whole_key=True)
@@ -71,6 +99,7 @@ def split_plate(img: Image.Image) -> tuple[Image.Image, Image.Image, dict]:
     ratio = np.where(alpha > 0.05, 1.0, ratio)
     tex = Image.fromarray(np.clip(ratio * 128, 0, 255).astype(np.uint8), "L").filter(ImageFilter.MedianFilter(5))
     info["groundLine"] = ground_line(alpha)
+    info["band"] = plate_band(alpha, info["groundLine"]["y"])
     return paint, tex, info
 
 

@@ -37,7 +37,7 @@ export async function updateSlot(projectId, parsed, patch, extra = {}) {
 }
 
 export const RESET_OUTPUTS = { approved: false, approvedAt: null, stale: false, cutoutAssetId: null, previewAssetId: null, cropBox: null, processing: null }
-const PLATE_OUTPUTS = { paintAssetId: null, textureAssetId: null, moodPreviews: { day: null, drama: null, night: null }, groundLine: null, frame: null }
+const PLATE_OUTPUTS = { paintAssetId: null, textureAssetId: null, moodPreviews: { day: null, drama: null, night: null }, groundLine: null, band: null, frame: null }
 
 /** Dependants of a changed slot go stale: sheet → every frame with an image; talk_a → talk_b. */
 export async function markDependantsStale(projectId, parsed) {

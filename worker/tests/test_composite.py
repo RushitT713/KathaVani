@@ -1,7 +1,7 @@
 import numpy as np
 from PIL import Image, ImageDraw
 
-from kv_worker.media.composite import ANCHOR_X, GROUND_DROP, H, MARGIN, W, Item, compose_frame, inputs_hash, river_band
+from kv_worker.media.composite import ANCHOR_X, GROUND_DROP, H, MARGIN, RIVER_USE, W, Item, compose_frame, inputs_hash, river_band
 from kv_worker.media.heights import SHOT_SIZE_FRAC, ZOOM
 from kv_worker.media.plate import MOODS
 
@@ -159,14 +159,15 @@ def river_plate(w=2048, h=768, gl=486):
 
 def test_river_band_detected_and_swimmer_stands_in_it():
     p = river_plate()
-    assert river_band(p["paint"], p["groundY"]) == (536.0, 606.0)
+    assert river_band(p) == (536.0, 606.0)  # detected on the paint when the plate has no stored band
+    assert river_band({**p, "band": {"found": True, "y0": 540, "y1": 600}}) == (540.0, 600.0)  # the stored band wins
     for size in ZOOM:
         c = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), behavior="talk", river=True)
         _, info = compose_frame(items=[c], table=TABLE, shot_size=size, mood_rgb=MOODS["day"], plate=p, border=border())
         top, bot = info["camera"]["riverBand"]
         base = placement(info, "crocodile")["box"][3]
         assert top < base < bot  # in the band, not on the ground line
-        assert bot <= 1015 - MARGIN + 1  # the band stays on screen above the bottom border
+        assert base <= 1015 - MARGIN + 1  # the swimmer stays above the bottom border
 
 
 def border():
@@ -206,3 +207,13 @@ def test_props_stay_inside_the_border():
 def test_inputs_hash_includes_purpose():
     shot = {"purpose": "dialogue", "locationKey": "x", "shotSize": "wide", "mood": "day", "props": [], "cast": [], "camera": {}}
     assert inputs_hash(shot, {}, TABLE, None) != inputs_hash({**shot, "purpose": "travel"}, {}, TABLE, None)
+
+
+def test_a_band_running_off_the_plate_only_uses_its_top_part():
+    p = river_plate()
+    p["band"] = {"found": True, "y0": 536, "y1": 767}  # like the ChatGPT river: waves down to the plate's bottom edge
+    c = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), behavior="talk", river=True)
+    _, info = compose_frame(items=[c], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=p, border=border())
+    top, bot = info["camera"]["riverBand"]
+    assert bot - top <= RIVER_USE * H + 1
+    assert top < placement(info, "crocodile")["box"][3] < bot

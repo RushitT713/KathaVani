@@ -3,4 +3,4 @@ Then paste:
 
 {{prompt}}
 
-Output: one image, {{aspect}}, white paint on a plain terracotta wall, no border.
+Output: one image, {{aspect}}, white paint on a plain red wall, no border.

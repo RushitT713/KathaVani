@@ -162,9 +162,9 @@ const CharacterPatch = z.object({
   relHeight: z.number().positive().max(10),
   voice: VoicePatch,
 }).partial().strict()
-const PropFields = { description: z.string().trim().min(3).max(400), heightKey: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/), relHeight: z.number().positive().max(10), size: z.enum(['tall', 'wide']), palette: z.enum(['white', 'accent']), colours: z.string().trim().max(200).nullable() }
+const PropFields = { description: z.string().trim().min(3).max(400), heightKey: z.string().regex(/^[a-zA-Z][a-zA-Z0-9]*$/), relHeight: z.number().positive().max(10), size: z.enum(['tall', 'wide']) }
 const PropPatch = z.object(PropFields).partial().strict()
-const PropCreate = z.object({ key: z.string().regex(/^[a-z0-9_-]{2,40}$/), ...PropFields }).partial({ palette: true, colours: true, size: true }).strict()
+const PropCreate = z.object({ key: z.string().regex(/^[a-z0-9_-]{2,40}$/), ...PropFields }).partial({ size: true }).strict()
 const LocationPatch = z.object({ name: z.string().max(80), description: z.string().max(400), band: z.enum(['river', 'field', 'path']), requiredProps: z.array(z.string()).max(6) }).partial().strict()
 
 const EDITS = {
@@ -311,7 +311,7 @@ castRouter.get('/projects/:id/slots/:slot/prompt', async (req, res) => {
   const project = await getProject(req.params.id)
   const parsed = parseSlot(req.params.slot)
   const { doc } = await loadOwner(project._id, parsed)
-  const spec = slotPromptSpec(parsed, { preset: await presetFor(project), character: doc, prop: doc, location: doc, note: req.query.note || null, accentKey: project.style?.accent })
+  const spec = slotPromptSpec(parsed, { preset: await presetFor(project), character: doc, prop: doc, location: doc, note: req.query.note || null })
   const refs = []
   const missing = []
   for (const role of spec.refRoles) {

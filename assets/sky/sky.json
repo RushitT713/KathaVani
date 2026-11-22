@@ -1,0 +1,44 @@
+{
+  "note": "Sprites for the procedural sky (M4). White paint, transparent background; birds flap by swapping bird_a/bird_b (same size). Source: assets/chatgpt/prop-*.png.",
+  "sprites": {
+    "sun": {
+      "file": "sun.png",
+      "size": [
+        725,
+        734
+      ],
+      "source": "assets/chatgpt/prop-sun.png",
+      "wallKey": [
+        151,
+        17,
+        1
+      ]
+    },
+    "bird_a": {
+      "file": "bird_a.png",
+      "size": [
+        500,
+        511
+      ],
+      "source": "assets/chatgpt/prop-bird_a.png",
+      "wallKey": [
+        153,
+        19,
+        1
+      ]
+    },
+    "bird_b": {
+      "file": "bird_b.png",
+      "size": [
+        500,
+        511
+      ],
+      "source": "assets/chatgpt/prop-bird_b.png",
+      "wallKey": [
+        153,
+        18,
+        1
+      ]
+    }
+  }
+}

@@ -39,7 +39,7 @@ beforeEach(async () => {
 test('seed: Warli preset from the PROMPTS §1 templates, idempotent, never overwrites edits', async () => {
   const p = await StylePreset.findOne({ name: 'Warli' }).lean()
   assert.match(p.styleCore, /^Warli tribal painting/)
-  assert.match(p.characterFrame, /#8B4A2B/)
+  assert.match(p.characterFrame, /#9D1100/)
   assert.match(p.pairNote, /\{\{pair\.change\}\}/)
   assert.match(p.avoidPlate, /no pattern band/)
   assert.deepEqual(p.palette.accents, { ochre: '#D9A441', saffron: '#E07A2E' })

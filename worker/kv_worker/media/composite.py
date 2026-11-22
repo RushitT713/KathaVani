@@ -11,7 +11,8 @@ MAX_CAST_H of the frame height (MAX_CAST_W of its width, for long figures).
 Staging rules (M2 review / M3 review):
   dialogue: two standing characters at 35 % / 65 % of the width, facing each other (walkers/hoppers keep their
             facing); a single character stays within 40-60 %
-  river:    an aquatic character in a river location stands IN the river band (detected on the plate paint)
+  river:    an aquatic character in a river location stands IN the river band (stored on the plate by media.plate,
+            detected from the plate paint when missing)
   caught:   a `bite` figure's jaw tip is moved onto the hind foot of the figure it holds and it is drawn in front;
             with nobody to hold it bites the nearest prop's base (the banyan root, s30)
   ride:     an entry with `on: <key>` sits on that carrier's back (its base on the carrier's top edge at the rider's x)
@@ -33,7 +34,7 @@ from .heights import WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
-COMPOSITOR_VERSION = 2  # part of the inputs hash: bump when the staging rules change
+COMPOSITOR_VERSION = 3  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
 DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
 SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
@@ -42,7 +43,8 @@ MAX_CAST_H, MAX_CAST_W = 0.50, 0.60  # no single character taller than half the 
 BORDER_ROWS = (65, 1015)  # inner rows of assets/style/warli-border.png (top/bottom strips only)
 MARGIN = 14  # px kept clear of the border / frame edge
 RIVER_BAND = (0.04, 0.12)  # fallback band (fraction of H below the ground row at zoom 1) without a plate
-RIVER_DEPTH = 0.7  # a swimmer's base sits this far down the river band
+RIVER_DEPTH = 0.7  # a swimmer's base sits this far down the (usable part of the) river band
+RIVER_USE = 0.14  # ... where the usable part is at most this fraction of H (x zoom): a band running off the plate is not all water
 RIDE_SINK = 0.08  # a rider's base sinks this fraction of the carrier's height into its back
 CAUGHT_OVERLAP = 0.06  # the jaw tip reaches this fraction of the held figure's width past its hind foot
 ROOT_OVERLAP = 0.05  # ... or this fraction of a bitten prop's width into its base
@@ -104,14 +106,15 @@ def inner_rows(border: Image.Image | None) -> tuple[int, int]:
     return (int(free.min()), int(free.max()) + 1) if free.size else BORDER_ROWS
 
 
-def river_band(paint: Image.Image, ground_y: float) -> tuple[float, float] | None:
-    """River band rows (plate px) under the ground stroke: the painted wave rows (coverage >= 15 %)."""
-    cov = (np.asarray(paint.getchannel("A")) > 128).mean(axis=1)
-    y, h = int(ground_y), len(cov)
-    while y < h and cov[y] > 0.3:  # skip the ground stroke itself
-        y += 1
-    rows = [r for r in range(y, min(h, y + int(0.4 * h))) if cov[r] >= 0.15]
-    return (float(min(rows)), float(max(rows))) if rows else None
+def river_band(plate: dict) -> tuple[float, float] | None:
+    """River band rows (plate px): the band media.plate stored on the location, else detected on the paint."""
+    b = plate.get("band")
+    if b and b.get("found"):
+        return float(b["y0"]), float(b["y1"])
+    from .plate import plate_band  # plates split before bands were stored
+
+    found = plate_band(np.asarray(plate["paint"].getchannel("A"), np.float32) / 255, plate["groundY"])
+    return (float(found["y0"]), float(found["y1"])) if found["found"] else None
 
 
 def plate_scale(paint: Image.Image, plate_ground_y: float, world_ground: float, zoom: float) -> float:
@@ -241,9 +244,10 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
     scale = plate_scale(plate["paint"], plate["groundY"], world_ground, zoom) if plate else None
     band = None
     if any(it.river for it in items):
-        rb = river_band(plate["paint"], plate["groundY"]) if plate else None
+        rb = river_band(plate) if plate else None
         band = ((rb[0] - plate["groundY"]) * scale, (rb[1] - plate["groundY"]) * scale) if rb else (RIVER_BAND[0] * H * zoom, RIVER_BAND[1] * H * zoom)
-        ground = min(ground, in_bot - band[1])
+        band = (band[0], min(band[1], band[0] + RIVER_USE * H * zoom))  # the usable water: its top part
+        ground = min(ground, in_bot - (band[0] + RIVER_DEPTH * (band[1] - band[0])))
     ground = min(ground, in_bot)
 
     if plate:

@@ -12,7 +12,7 @@ export function warliPreset() {
     pairNote: loadPrompt('pair-note'),
     avoid: loadPrompt('avoid'),
     avoidPlate: loadPrompt('avoid-plate'),
-    palette: { day: '#8B4A2B', drama: '#5B1A12', night: '#1F3557', paint: '#F3EDE2', accents: { ochre: '#D9A441', saffron: '#E07A2E' } },
+    palette: { day: '#9D1100', drama: '#56150D', night: '#1F3557', paint: '#F3EDE2', accents: { ochre: '#D9A441', saffron: '#E07A2E' } },
     borderPath: 'style/warli-border.png',
     heightsPath: 'style/warli-heights.json',
   }

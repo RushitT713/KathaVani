@@ -34,13 +34,13 @@ npm --prefix client run build && npm --prefix client run lint
 - Secrets only in `server/.env` and `worker/.env`. Never send keys to the client, never log them.
 
 ## Visual rules (non-negotiable)
-- Style = **Warli** preset (PROMPTS §1, the S1e STYLE_CORE): white geometric figures on a flat mud wall. Ornamental Folk is retired: available only via manual upload.
-- Every image is generated on the day wall `#8B4A2B`. Mood wall colours (day `#8B4A2B`, drama `#5B1A12`, night `#1F3557`), paint `#F3EDE2` and the story's ONE accent (ochre/saffron) are applied at render time (paint/texture split), never generated.
+- Style = **Warli** preset (PROMPTS §1, the S1e STYLE_CORE): white geometric figures on a flat red mud wall. Ornamental Folk is retired: available only via manual upload.
+- Every image is made on the day wall `#9D1100` (the red of Rushit's ChatGPT images, sampled as the median wall of the three plates). Mood wall colours (day `#9D1100`, drama `#56150D` = the same red at 0.55× value / 0.85× saturation, night `#1F3557`), paint `#F3EDE2` and the story's ONE accent (ochre/saffron, procedural elements only) are applied at render time (paint/texture split), never generated. A plate's own wall is the day wall as is.
 - Generated images never contain borders, text or symbols; the border `assets/style/warli-border.png` is overlaid at render time.
-- **One exception (Rushit, 2026-11-22):** a prop with `palette: "accent"` (Jackal & Crocodile: `watermelon_patch`, green rind + saffron #E07A2E flesh) is generated in flat colour and cut out keeping its colours (`colour_cut`). It is the only coloured object in a video; everything else stays white-only.
-- One character or prop per generation, side profile facing right; the compositor flips. Characters = pose pairs (`talk_a/b`, `walk_a/b`, `swim_a/b`…; the `_b` is an edit of the `_a`) + singles (`scared`, `happy`, `sad`, `angry`, `sit`).
+- **White-only, no exceptions.** The 2026-11-22 coloured-prop exception (`palette: "accent"`, `colour_cut`) was dropped on 2026-11-23: the watermelons are white now.
+- One character or prop per generation, side profile facing right; the compositor flips. Characters = pose pairs (`talk_a/b`, `walk_a/b`, `swim_a/b`…; the `_b` is an edit of the `_a`) + singles (`scared`, `happy`, `sad`, `angry`, `sit`, `caught`).
 - Plates = ground line + river/field band + minimal grass only. Huts, trees, wells, carts… are props, scaled by `assets/style/warli-heights.json` and the shot size.
-- Cut-out = brightness alpha + 3 px dark outline + soft shadow (rembg only for non-wall uploads).
+- Cut-out = brightness alpha keyed on the red wall + 3 px dark outline + soft shadow (rembg only for non-wall uploads). Never mix frames from different image sets in one character.
 - Camera holds during dialogue; it pans/pushes only on establishing, travel and transition shots. Motion is stepped (6–8 fps pose swaps), never tweened between poses.
 - No style reference image is used; any future one must contain no characters or animals.
 

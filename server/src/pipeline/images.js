@@ -89,7 +89,7 @@ export async function runImageGenerate({ projectId, slot, note = null, batchId =
   const parsed = parseSlot(slot)
   const { doc } = await loadOwner(projectId, parsed)
   const preset = await presetFor(project)
-  const spec = slotPromptSpec(parsed, { preset, character: doc, prop: doc, location: doc, note, accentKey: project.style?.accent })
+  const spec = slotPromptSpec(parsed, { preset, character: doc, prop: doc, location: doc, note })
   const refs = await resolveRefs(parsed, doc, spec.refRoles)
   const sizes = spec.sizes ?? [{ width: spec.width, height: spec.height }]
   const refDims = refs.map((r) => fitRef(r.asset.width ?? 1024, r.asset.height ?? 1024))

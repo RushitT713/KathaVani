@@ -17,7 +17,7 @@ STYLE_CORE (every generated image):
 Warli tribal painting: solid white pigment figures on a flat mud wall. Figures built from geometric shapes: circle head, two solid white triangles joined at the tips for the torso, thin stick limbs. Large animals have patterned bodies (crosshatch, dots, zigzag lines inside a white outline). Only white paint, slightly uneven hand-painted brush texture, flat, no perspective, no shading, no gradients, no text, no border, no frame. Animals may have a simple profile eye and mouth.
 
 CHARACTER_FRAME (sheets, pose frames):
-Plain flat terracotta mud wall background (#8B4A2B) with nothing else on it. Exactly one figure, full body, centred, side profile facing right.
+Plain flat red mud wall background (#9D1100) with nothing else on it. Exactly one figure, full body, centred, side profile facing right.
 
 PAIR_NOTE (every _b frame; image 1 = its _a frame):
 Image 1 is this exact figure. Keep the same figure, same size, same position, same proportions, same pattern and same brush texture; change only {{pair.change}}
@@ -29,14 +29,14 @@ AVOID_PLATE (plates; never says "panel"):
 No frame, no margins, no huts, no trees, no people, no human figures, no stick figures, no animals, no birds, no symbols, no letters, no pattern band.
 ```
 
-### 1.1 Palette (render-time, never in prompts except the generation wall #8B4A2B)
+### 1.1 Palette (render-time, never in prompts except the generation wall #9D1100)
 | Token | Hex | Use |
 |---|---|---|
-| `wall.day` | `#8B4A2B` terracotta | default mood; also the wall every image is generated on |
-| `wall.drama` | `#5B1A12` maroon | danger, betrayal, climax |
+| `wall.day` | `#9D1100` red | default mood; also the wall every image is made on. Sampled 2026-11-23 as the median wall of the three ChatGPT plates (terracotta `#8B4A2B` is retired); a plate's own wall is the day wall as is |
+| `wall.drama` | `#56150D` dark red | danger, betrayal, climax: the day red at 0.55 × value and 0.85 × saturation (HSV) |
 | `wall.night` | `#1F3557` indigo | night, sleep, secrecy |
 | `paint` | `#F3EDE2` | every figure, prop and plate stroke (set by the cut-out, not trusted from the image) |
-| `accent` | ochre `#D9A441` or saffron `#E07A2E` | **ONE per story** (`Project.style.accent`): sun, fire, lamp, sound arc. Only procedural elements use it; generated images stay white-only. |
+| `accent` | ochre `#D9A441` or saffron `#E07A2E` | **ONE per story** (`Project.style.accent`): fire, lamp, sound arc. Only procedural elements use it; every image, prop and sprite is white-only (no coloured-prop exception since 2026-11-23). |
 
 ### 1.2 Scale table — `assets/style/warli-heights.json`
 Heights relative to a human (`human: 1.0` = `basePx` 300 at `frameH` 1080): `jackal 0.7`, `crocodileLength 1.1` (a width), `hut 1.3`, `tree 2.2`. `groundLine 0.70` = the frame row (fraction of height) where every base stands in a wide shot. New characters/props add a key here (the analyse step proposes `heightKey` + value; the user confirms at G3).
@@ -48,7 +48,7 @@ Procedural (S1e `border.py`): 1920×1080 RGBA, 64 px top and bottom bands, dark-
 
 ## 2. Image prompt templates (Cloudflare FLUX.2 Klein 4B)
 
-Reference images are passed in a fixed order and the prompt names them. Every generated image is a **cut-out source** (white paint on the #8B4A2B wall), except plates. Nothing is generated in any mood colour other than day.
+Reference images are passed in a fixed order and the prompt names them. Every generated image is a **cut-out source** (white paint on the #9D1100 wall), except plates. Nothing is generated in any mood colour other than day.
 
 ### 2.1 Character sheet (refs: none) — 1024×1024 (long animals 1024×512)
 ```
@@ -98,7 +98,7 @@ The `_b` is an **edit** of the `_a` (S1e: Klein changes only the named part), so
 ### 2.4 Prop (refs: none) — 768×1024 tall props (tree, well), 1024×768 wide props (cart, melon patch, hut row)
 ```
 {{STYLE_CORE}}
-Plain flat terracotta mud wall background (#8B4A2B) with nothing else on it. Exactly one object, centred, whole object visible, no ground line under it.
+Plain flat red mud wall background (#9D1100) with nothing else on it. Exactly one object, centred, whole object visible, no ground line under it.
 Subject: {{prop.description}}. No people, no animals, no birds, no creatures.
 {{AVOID}}
 ```
@@ -107,7 +107,7 @@ Examples: hut, banyan tree, well, cart, melon patch, boat. The cut-out crops any
 ### 2.5 Location plate (refs: none) — 2048×768 (fallbacks 1920×768, 1536×640)
 ```
 {{STYLE_CORE}}
-A wide horizontal Warli wall painting on a flat terracotta mud wall (#8B4A2B). A clear straight horizontal white ground line runs across the whole width. Below the ground line, {{location.band}}. A few small white grass tufts stand on the ground line. Everything above the ground line is empty plain wall.
+A wide horizontal Warli wall painting on a flat red mud wall (#9D1100). A clear straight horizontal white ground line runs across the whole width. Below the ground line, {{location.band}}. A few small white grass tufts stand on the ground line. Everything above the ground line is empty plain wall.
 Full-bleed, edge-to-edge painting.
 {{AVOID_PLATE}}
 ```
@@ -119,14 +119,14 @@ One plate per location. **No time-of-day variants:** mood is a render-time wall 
 ```
 {{STYLE_CORE}}
 Image 1 is {{A.name}}: {{A.visualDescription}}. Image 2 is {{B.name}}: {{B.visualDescription}}.
-Paint exactly these two figures together on a plain flat terracotta mud wall (#8B4A2B): {{interaction.description}}. Keep each figure exactly as in its reference. Do not mix their features. No ground line, no scenery.
+Paint exactly these two figures together on a plain flat red mud wall (#9D1100): {{interaction.description}}. Keep each figure exactly as in its reference. Do not mix their features. No ground line, no scenery.
 {{AVOID}}
 ```
 It is cut out like a character and composited onto the plate, never generated as a full scene with background. Default: stage the moment with two cut-outs (TASKS cut list).
 
 ### 2.7 Cut-out and plate processing (worker, no AI)
 - **Cut-out** (every character frame, prop, interaction): brightness alpha (luma above the wall key, smoothstep, speck removal by opening) → RGB set to `paint` × brush texture (this enforces white-only: a red mouth or black nose dot drops out) → **3 px dark outline** (the current wall colour, darkened) + **soft shadow**, so white figures separate from a white-stroked plate. ~0.08 s per image.
-- **Plate split:** paint alpha + a wall-luminance texture (cracks, mottling) normalised to #8B4A2B. At render the wall = `texture × mood colour`, paint on top. Changing mood never regenerates.
+- **Plate split:** paint alpha + a wall-luminance texture (cracks, mottling) normalised to its own median (the plates' median is the day wall #9D1100). At render the wall = `texture × mood colour`, paint on top. **The plate split also stores the ground line and the band** (rows of the river waves / field strokes / path dots under the ground stroke: `Location.plate.band`), so the compositor can seat an aquatic character in the river. Changing mood never regenerates.
 - **Manual uploads** that are not white-on-wall (e.g. Ornamental Folk art) fall back to rembg (`isnet-general-use`).
 
 ### 2.8 Manual "Copy prompt" format (ChatGPT / Gemini app)
@@ -134,7 +134,7 @@ It is cut out like a character and composited onto the plate, never generated as
 Attach these images in this order: 1) <file> (<role>), 2) <file> (<role>) ...
 Then paste:
 <the same prompt text as above>
-Output: one image, {{aspect}}, white paint on a plain terracotta wall, no border.
+Output: one image, {{aspect}}, white paint on a plain red wall, no border.
 ```
 
 ---

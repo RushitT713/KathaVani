@@ -280,7 +280,7 @@ ul.plain { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex
 }
 
 /* ═══ Cast & World (M2) ═══════════════════════════════════════════
-   Images sit on the mud wall they were painted on (#8B4A2B, or the mood colour).
+   Images sit on the mud wall they were painted on (#9D1100, or the mood colour).
    The wall colours are content, not theme: they stay the same in light and dark mode. */
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ok-text { color: var(--ok); }
@@ -389,7 +389,7 @@ ul.plain { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex
 .sb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
 .sb-card { background: var(--card); border: 1px solid var(--line); padding: 8px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sb-card.is-stale { border-color: var(--warn); }
-.sb-frame { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; width: 100%; padding: 0; border: 0; background: #8b4a2b; cursor: pointer; }
+.sb-frame { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 9; width: 100%; padding: 0; border: 0; background: #9d1100; cursor: pointer; }
 .sb-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sb-frame:focus-visible { outline: 3px solid var(--haldi); outline-offset: 2px; }
 .sb-frame .muted { color: #f3ede2; }

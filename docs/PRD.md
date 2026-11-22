@@ -69,11 +69,11 @@ Full prompt texts in `docs/PROMPTS.md §1` (the S1e STYLE_CORE). Key traits: sol
 
 | Mood | Wall |
 |---|---|
-| day | terracotta `#8B4A2B` |
-| drama | maroon `#5B1A12` |
+| day | red `#9D1100` (the ChatGPT plates' own wall) |
+| drama | dark red `#56150D` (day red, 0.55 × value, 0.85 × saturation) |
 | night | indigo `#1F3557` |
 
-Paint is always `#F3EDE2`. Each story has **ONE accent** (ochre `#D9A441` or saffron `#E07A2E`, `Project.style.accent`), used only by procedural elements (sun, fire, lamp, sound arc), never in generated images.
+Paint is always `#F3EDE2`. Each story has **ONE accent** (ochre `#D9A441` or saffron `#E07A2E`, `Project.style.accent`), used only by procedural elements (fire, lamp, sound arc), never in images, props or sprites (everything painted is white-only).
 
 ### 4.2 Style assets (`assets/style/`)
 | File | Purpose | Source |

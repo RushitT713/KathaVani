@@ -15,7 +15,7 @@ import time
 import numpy as np
 from bson import ObjectId
 
-from ..media.cutout import DAY_WALL, bbox, colour_cut, crop_ground_stroke, cut_any, is_wall_image, outline_shadow, union
+from ..media.cutout import DAY_WALL, bbox, crop_ground_stroke, cut_any, is_wall_image, outline_shadow, union
 from ..media.plate import MOODS, detect_plate_frame, mood_preview, split_plate, trim_frame
 from ..store import load_asset_image, save_image_asset
 
@@ -106,8 +106,7 @@ def cut_prop(payload: dict, ctx) -> dict:
         return {"skipped": "no image"}
     t0 = time.perf_counter()
     asset, img = load_asset_image(db, storage, src_id)
-    # The accent prop keeps its painted colours (the one coloured object, M2 review exception).
-    cut, info = colour_cut(img) if prop.get("palette") == "accent" and is_wall_image(img) else cut_any(img)
+    cut, info = cut_any(img)
     cut, ground_row = crop_ground_stroke(cut)
     box = bbox(cut)
     if box is None:
@@ -151,7 +150,7 @@ def media_plate(payload: dict, ctx) -> dict:
     stamp = int(time.time() * 1000)
     pid, key, slot = loc["projectId"], loc["key"], f"loc:{loc['key']}:plate"
     folder = ["plates", key]
-    meta = {"key": info["key"], "keyLum": info["keyLum"], "groundLine": info["groundLine"], "frame": frame, "size": list(trimmed.size)}
+    meta = {"key": info["key"], "keyLum": info["keyLum"], "groundLine": info["groundLine"], "band": info["band"], "frame": frame, "size": list(trimmed.size)}
     paint_id = save_image_asset(db, storage, pid, folder, f"paint-{stamp}.png", paint, role="plate-paint", source_asset_id=src_id, slot=slot, meta=meta)
     tex_id = save_image_asset(db, storage, pid, folder, f"texture-{stamp}.png", texture, role="plate-texture", source_asset_id=src_id, slot=slot, meta=meta)
     previews = {}
@@ -161,11 +160,11 @@ def media_plate(payload: dict, ctx) -> dict:
         {"_id": loc["_id"], "plate.assetId": src_id},
         {"$set": {
             "plate.paintAssetId": paint_id, "plate.textureAssetId": tex_id, "plate.moodPreviews": previews,
-            "plate.groundLine": info["groundLine"], "plate.frame": frame,
+            "plate.groundLine": info["groundLine"], "plate.band": info["band"], "plate.frame": frame,
             "plate.processing": {**meta, "ms": _ms(t0), "sourceAssetId": src_id, "origin": asset.get("origin")},
         }},
     )
-    return {"location": key, "groundLine": info["groundLine"], "frame": frame["reason"], "ms": _ms(t0)}
+    return {"location": key, "groundLine": info["groundLine"], "band": info["band"], "frame": frame["reason"], "ms": _ms(t0)}
 
 
 # ── Review contact sheet ────────────────────────────────────────────────────────────────────────────────────────────
