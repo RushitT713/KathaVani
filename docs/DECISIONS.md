@@ -112,3 +112,26 @@ Narrator/Sulafat 10.2 s, Jackal/Puck 5.7 s, Crocodile/Algenib 8.0 s (`storage/sp
 - **FFmpeg ASS burn-in with Noto Sans Gujarati: conjuncts correct** (ક્ષ, જ્ઞ, શ્ર, દ્ધ, ર્ય). libass picked `NotoSansGujarati-Bold` from `assets/fonts` via `fontsdir`. `storage/spikes/s3/subtitle-test.png`.
 - **Pillow 12.3 on Windows has no RAQM → Gujarati shaping is broken** (`pillow-text.png`: visible halants, misplaced i-matra). **Decision: all Gujarati text (subtitles, title/end cards, thumbnail title) is rendered through libass/FFmpeg, never Pillow text.** No new dependency.
 - **rembg `isnet-general-use`:** clean cut-outs; outlines, bangles and anklets survive (0.8 s plain, 1.5 s with alpha matting, no visible gain). Default: plain, with matting as an option.
+
+### S1d — style shootout: Tholu Bommalata vs Warli (18 images, **1,959.92 neurons**, 4B only, cap 2,200) — ✅ decided: Warli
+Prompts use only the two STYLE_CORE texts from the brief (in `scripts/spikes/s1d/input.json`), not `server/src/prompts/style-*.md` or PROMPTS §1. No refs except each style's chosen jackal sheet for its poses. No Gemini judge (the checklist judge is tuned to the retired style); review is visual.
+Scripts: `scripts/spikes/s1d/{input.json,generate.mjs,compose.py}`. Outputs: `storage/spikes/s1d/` — `tholu/contact-sheet.png`, `warli/contact-sheet.png`, `frames-side-by-side.png`, `<style>/test-frame.png`, `<style>/cutouts/`, `manifest.json` (neurons + ms per image), `report.json`.
+
+| | Tholu Bommalata | Warli |
+|---|---|---|
+| Images / neurons | 9 / 953.91 n | 9 / 1,006.01 n (incl. 1 plate, 156.3 n) |
+| Time | 81.5 s (sheets ~10.5 s, poses ~6.4 s) | 74.3 s (sheets ~9.8 s, poses ~5.0 s) |
+| Background | procedural screen (numpy, 0 n) | generated plate; frame detector found and trimmed margins (top 45, bottom 16, left 18 px) |
+| Cut-out | rembg isnet: 9.4 s for 8; clean edges, rivets and holes survive | colour key (median border key ≈ #A66E44, not #8B4A2B): 0.7 s for 8; clean |
+| Jackal sheet picked | seed 41: more perforation and translucency, visible rivets, saffron turban (42 is more painted than punched) | seed 41: proper two-triangle torso (42 has an "A" torso and a crown-like hat) |
+
+**Observations (Claude's read; for Rushit to confirm):**
+- **Tholu — strengths:** pose consistency from the sheet is the best of any spike so far (turban, red tunic, multicolour legs and tail kept through talk/scared/run); costume and character are rich and readable; it faces right; cut-outs are clean; the procedural screen costs 0 neurons and fits the medium. **Weaknesses:** it reads as a *photographed* puppet (soft floor shadow, 3/4 body, gloss) more than a flat backlit silhouette; "strict side profile" is only partly obeyed; few visible rivets on poses; the **banyan prop became a tree-headed humanoid** (fail — props need a different prompt or the manual path); the crocodile stands on its hind legs wearing armour (charming, but not specified).
+- **Warli — strengths:** the plate is beautiful and on-style; the figures are on-style (triangle torsos, stick limbs, white only) and cheap to key. **Weaknesses:** **white figures on a busy white plate don't separate** — the jackal and crocodile vanish into the huts and the tree in the test frame (this needs sparse plates, an empty lower band, or a halo/outline at composite time); the talk pose added a red mouth and black nose (breaks "only white"); the pose backgrounds drift greyish (harmless with a per-image key); the king and girl face front (direction is ambiguous for Warli, which weakens the facing-right/flip rule); the jackal is identifiable mainly by its ears and tail, and the characters are low on expression.
+- **Subtitles:** the ASS box (S1b follow-up style) renders `મગરભાઈ, તમે તો મારા સાચા મિત્ર છો!` correctly over both backgrounds; it stays legible on the white Warli plate thanks to the box.
+- **Budget:** a per-video set of ~6 characters × 4 images ≈ 2,600 n with no plates for Tholu; Warli adds ~160 n per plate.
+
+**Decision (2026-11-22, Rushit): Warli is the house style for the first review.** Claude's earlier lean towards Tholu was not adopted.
+- **Tholu Bommalata is kept as a future option** (its S1d prompts, scripts and outputs stay in place).
+- Known Warli issues to handle in M2: plate rules (sparse plates, empty action band), a halo/outline at composite time so white figures separate from the plate, a "white only" check (no red mouth/black nose), and a facing-direction rule for front-facing figures.
+- PROMPTS §1 and the style templates are not updated yet; that is a separate step.

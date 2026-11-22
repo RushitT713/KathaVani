@@ -1,0 +1,42 @@
+{
+  "budgetNeurons": 2200,
+  "sizes": { "character": [1024, 1024], "plate": [1536, 864] },
+  "seeds": { "jackalSheet": [41, 42], "single": 43, "pose": 44 },
+  "poses": [
+    { "name": "talk", "description": "standing upright on his hind legs, mouth open mid-sentence, one front paw raised and gesturing" },
+    { "name": "scared", "description": "crouching low with ears flattened back, tail tucked, front paws raised defensively" },
+    { "name": "run", "description": "running at full stretch on all four legs, legs extended, tail streaming behind" }
+  ],
+  "chosen": { "tholu": "tholu-jackal-sheet-41", "warli": "warli-jackal-sheet-41" },
+  "styles": {
+    "tholu": {
+      "label": "Tholu Bommalata shadow puppet",
+      "styleCore": "Traditional Andhra leather shadow puppet (Tholu Bommalata), backlit against a glowing warm white cloth screen. Flat two-dimensional cut leather, translucent dyed colors: deep red, saffron orange, leaf green, indigo, black, glowing as light shines through. Intricate perforated patterns of small punched holes and lines across clothing and body. Bold dark outlines. Strict side profile, large almond eye, ornate headgear and jewelry. Visible jointed limbs with round rivets at shoulders, elbows, hips and knees. No puppeteer, no hands, no control sticks, no text, no border.",
+      "characterFrame": "Plain glowing warm-white screen background with nothing else on it. Exactly one puppet, full figure from head to feet, centred, facing right.",
+      "unit": "puppet",
+      "cutout": "rembg",
+      "characters": [
+        { "key": "jackal", "subject": "a jackal puppet standing upright like a person, wearing a saffron turban and a red tunic, long bushy tail" },
+        { "key": "crocodile", "subject": "a crocodile puppet, long scaly body on four short legs, long toothy snout, ridged tail" },
+        { "key": "king", "subject": "a king puppet, tall jewelled crown, royal robe and sash, holding a sword at his side" },
+        { "key": "girl", "subject": "a village girl puppet in a long skirt and blouse with a veil, carrying a round water pot on her hip" },
+        { "key": "banyan", "subject": "a prop puppet of a banyan tree: thick trunk, spreading canopy of leaves and hanging aerial roots; no creatures on it", "noPerson": true }
+      ]
+    },
+    "warli": {
+      "label": "Warli",
+      "styleCore": "Warli tribal painting: simple white pigment figures on a flat terracotta-brown mud wall. Figures made of geometric shapes: circle head, two triangles joined at the tips for the torso, thin stick limbs. No facial features. Only white paint, slightly uneven hand-painted brush texture, flat, no perspective, no shading, no text, no border.",
+      "characterFrame": "Plain flat terracotta background (#8B4A2B) with nothing else on it. Exactly one figure, full body, centred, facing right.",
+      "unit": "figure",
+      "cutout": "colourkey",
+      "keyColour": "#8B4A2B",
+      "characters": [
+        { "key": "jackal", "subject": "a jackal standing upright like a person, wearing a small turban, pointed ears, long snout, bushy tail" },
+        { "key": "crocodile", "subject": "a crocodile, long body on four short legs, long snout with teeth, ridged tail" },
+        { "key": "king", "subject": "a king wearing a crown, holding a sword" },
+        { "key": "girl", "subject": "a village girl in a skirt carrying a round water pot on her head" }
+      ],
+      "plate": "A full-bleed, edge-to-edge Warli wall painting of a riverbank village: a large banyan tree, round thatched huts, a river drawn with wavy lines, small plants. No human or animal figures."
+    }
+  }
+}
