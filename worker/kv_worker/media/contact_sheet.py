@@ -67,6 +67,8 @@ def build_sheet(sections: list[dict], title: str, subtitle: str = "") -> Image.I
                 x = PAD
                 for img, cap in line:
                     sheet.paste(img if img.size == (tw, th) else fit(img, tw, th), (x, y))
+                    while cap and d.textlength(cap, font=f_cap) > tw:  # clip to the tile width
+                        cap = cap[:-2] + "…" if len(cap) > 2 else ""
                     d.text((x, y + th + 4), cap, fill=MUTED, font=f_cap)
                     x += tw + PAD
                 y += th + 34

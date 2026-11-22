@@ -203,3 +203,24 @@ Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules")
 - **`GEMINI_SCRIPT_MODEL`** for draft/critique/revise, an ordered list: default `gemini-3.8-flash,gemini-3.6-flash`, then `GEMINI_TEXT_MODEL` (flash-lite) as the last fallback. Docs (2026-11-22): 3.8-flash is "our most intelligent Flash model", stable, free tier; 3.6-flash stable, free tier; RPM/RPD aren't published. **3.8-flash returned 503 UNAVAILABLE ("high demand") on every call today**, so 3.6-flash was added as the middle step.
 - **Provider:** text requests now time out after 120 s (a 3.8-flash call hung > 4 min); fallback also on 503/504 and timeouts; a model with a fallback after it gets 1 inline retry instead of 4.
 - v3 run: all three steps fell back to 3.6-flash; 133 s; 297 words / 30 lines / est. 3:18; 0 checker errors.
+
+## 2026-11-22 — M2 Shot plan, Cast & World (Warli)
+
+### Implementation choices
+- **Slots, not per-type image endpoints:** every image is a slot id (`char:<key>:sheet`, `char:<key>:pose:<frame>`, `prop:<key>`, `loc:<key>:plate`) with one route set: `POST /projects/:id/slots/:slot/{generate,upload,select,approve}`, `GET …/prompt`. Replaces the PRD §8.3 per-type image routes; same behaviour everywhere, one UI component.
+- **Ornamental prompts** moved to `server/src/prompts/retired/` (manual-upload reference, S1/S1b spikes only); the old judge schemas to `lib/schemas/judgeOrnamental.js`. Warli templates: `image-sheet`, `image-pose-a`, `image-pose-b`, `image-prop`, `image-plate`, `image-interaction`, `copy-prompt`, `judge-checklist`, `text-shotplan`.
+- **Long animals** (`heightKey` `*Length`) get body-appropriate pose texts (`lib/poses.js`): §2.3's "one front paw raised" is for upright figures. Sheet pose for them: "resting on its belly, side view".
+- **One node job per image** (`image.generate`); a batch = N jobs with a `batchId`. **Budget preflight** before every paid call; over budget (or a Cloudflare quota error) → `queue.defer()` re-queues at 00:00 UTC **without spending an attempt** (`Job.pausedUntil`).
+- **Judge is advisory:** hard faults (letters, extra figures, border, geometry, facing, plain wall, same character, pose, pair match, plate empty) trigger ≤ 2 retries (next seed), keep the best; `whiteOnlyPaint` and missing signature features are soft (the cut-out strips colour marks; feature checks were unstable in S1b). Sheets: 2 seeds, no auto-retry (the user picks).
+- **The py worker writes its own results** (`kv_worker/store.py`: Asset docs + guarded slot updates keyed on the source asset id, so a newer upload is never overwritten).
+- **Cut-out storage:** plain cut-out (compositor input; M3 draws the outline in the shot's mood colour) + a day-wall outlined preview. A character is re-cut as a whole so both frames of a pair share one crop box; unchanged frames are skipped.
+- **Wall-margin rule refined** (S1e took the median of the whole margin): now line by line from the edge, so a cream frame followed by plain wall trims only the frame. **Prop ground stroke:** removed from its tapered ends up (S1e banyan left a sliver otherwise).
+- **Shot plan checks fix mechanical rules** (speaker → talk, speaking shot → dialogue → camera hold, invalid pose/tag dropped) and send real errors (unknown keys, line coverage/order, speaker missing) back to the model once. A re-plan archives old shots.
+- G3 = shot plan current + every required manifest item approved with its worker output; `?dryRun=1` lists blockers. Voice approval is shown but does not block G3.
+- Gemini TTS voices checked 2026-11-22: 30 prebuilt voices; Gujarati supported by `gemini-3.8-flash-tts` and `-flash-lite-tts`. Auditions cached by `sha1(model|voice|style|text)`.
+- No new dependencies.
+
+### Acceptance run (project 6b02c9a9dc69f902481a73b7) — see TASKS M2
+- 17/17 slots approved, G3 dry run clean; spent **3,499 n** (banner 2,258 n, +55 %: 14 extra attempts). First-attempt costs equal the formula exactly; actual Cloudflare billing is not visible (no usage header).
+- Klein findings: the crocodile is painted with an open, toothed jaw almost every time (6 attempts before a closed `talk_a`); figures often carry a brown/grey fill on one limb or the tail, which the brightness cut-out turns into a gap (re-rolled with a note); one banyan had a face in the trunk (replaced by an upload). The judge passed the face and flagged the open jaw correctly.
+- Open for Rushit: G3 click, voice listening/approval, the cost-banner retry factor, the laundry-stone prop (reads as a disc on a stick).

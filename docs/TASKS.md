@@ -72,6 +72,13 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 
 **Accept M2:** For Jackal & Crocodile, every character's sheet, pairs and singles, every prop and every plate is approved (generated or uploaded); each pair flips A/B without visible jitter; the cost banner matches the actual neurons (±15%); a failed generation can be retried or replaced by upload without breaking state.
 
+**M2 acceptance run 2026-11-22 — NOT accepted yet** (`node scripts/m2-accept.mjs plan | batch <scope> | report`, project `6b02c9a9dc69f902481a73b7`; ledger `storage/projects/<id>/review/m2-ledger.json`). Boxes stay unticked until Rushit's review.
+- ✅ Every manifest item approved (Claude, after visual review): 2 sheets, 10 frames (jackal talk/walk pairs + scared; crocodile talk/swim pairs + sad), 2 props, 3 plates — 17/17; **G3 dry run: no blockers** (the G3 click is Rushit's). Contact sheet `storage/projects/<id>/review/m2-contact-sheet.png`, A/B flips `review/flips/*.gif`.
+- ✅ Pairs share one crop box (same sprite size): centroid shift jackal talk 1.2 px, walk 1.0 px, crocodile talk 2.5 px, swim 11 px (legs move, body fixed). Visual flip check by Rushit pending.
+- ✅ Retry/replace without breaking state: live upload into `prop:banyan_tree` (cut-out + ground-stroke crop, approval reset); regenerate-with-note on 2 slots; provider 500 → slot untouched → retry covered by `server/test/cast.api.test.js`.
+- ❌ **Cost banner ±15 %: banner 2,258 n vs spent 3,499 n (+55 %).** Every first attempt costs exactly its estimate; the excess is judge retries + re-rolls. Needs a measured retry factor in the banner (here ×1.55; PROMPTS §5 assumes ×1.5) — decision for Rushit.
+- Voices auditioned (jackal Puck 2.2 s, crocodile Algenib 3.8 s, narrator Sulafat 3.9 s); listening + approval pending (Rushit).
+
 > Neuron budget: one video ≈ 5,300–6,800 n with retries (PROMPTS §5), inside one day's 10k. Use the manual fallback rather than waiting.
 
 ---

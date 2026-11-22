@@ -1,6 +1,7 @@
 // M2 acceptance on an approved project (TASKS M2), run in phases because approvals are a human step:
-//   node scripts/m2-accept.mjs plan    [projectId]          cast init → jackal upright → shot plan → checks
-//   node scripts/m2-accept.mjs batch   <scope> [projectId]  banner estimate → generate → wait → record spent
+//   (project: --id <projectId>, default the Jackal & Crocodile project)
+//   node scripts/m2-accept.mjs plan                       cast init → jackal upright → shot plan → checks
+//   node scripts/m2-accept.mjs batch   <scope>              banner estimate → generate → wait → record spent
 //   node scripts/m2-accept.mjs approve <slot…> [--id P]     approve slots (after looking at them)
 //   node scripts/m2-accept.mjs select  <slot> <assetId>     pick a sheet seed / earlier attempt
 //   node scripts/m2-accept.mjs regen   <slot> [note…]       regenerate one slot (recorded in the ledger)
@@ -21,8 +22,8 @@ const UPRIGHT_JACKAL = 'a jackal standing upright like a person, wearing a small
 const args = process.argv.slice(2)
 const phase = args.shift()
 const idFlag = args.indexOf('--id')
-const PID = idFlag >= 0 ? args.splice(idFlag, 2)[1] : (args.find((a) => /^[a-f0-9]{24}$/.test(a)) ?? DEFAULT_ID)
-const rest = args.filter((a) => a !== PID)
+const PID = idFlag >= 0 ? args.splice(idFlag, 2)[1] : DEFAULT_ID
+const rest = args
 const enc = encodeURIComponent
 const REVIEW = path.join(ROOT, 'storage', 'projects', PID, 'review')
 const LEDGER = path.join(REVIEW, 'm2-ledger.json')

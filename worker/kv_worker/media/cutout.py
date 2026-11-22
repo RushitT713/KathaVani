@@ -106,6 +106,12 @@ def crop_ground_stroke(cut: Image.Image, max_band: float = 0.15, min_cover: floa
     top = band_start + int(rows.min())
     if (h - top) > max(3, int(h * max_thick)) and cover[top:].mean() < min_cover:
         return cut, None  # not a thin stroke: a wide object base
+    # A brushed stroke tapers: walk up through its fading ends until the coverage is back to the object's own
+    # baseline (e.g. the trunk), so no sliver of the stroke is left beside the base (S1e banyan).
+    base_rows = cover[max(0, band_start - 20):band_start]
+    baseline = float(np.median(base_rows)) if base_rows.size else 0.0
+    while top > band_start // 2 and cover[top - 1] > baseline * 1.25 + 0.01:
+        top -= 1
     cut_row = y0 + max(0, top - 2)
     a = np.asarray(cut).copy()
     a[cut_row:, :, 3] = 0
