@@ -13,14 +13,24 @@ export default function CreateProjectDialog({ onClose, onCreated }) {
     onSuccess: (r) => onCreated(r.project),
   })
 
+  // Open once. No close() in a cleanup and no `close` listener: under StrictMode the dev-only
+  // mount → cleanup → remount made close() queue a `close` event that unmounted the dialog right
+  // after it opened. Only user actions close it: Escape (`cancel`, user-only) and the Cancel button.
   useEffect(() => {
     const d = ref.current
-    d?.showModal()
-    return () => d?.close()
+    if (d && !d.open) d.showModal()
   }, [])
 
   return (
-    <dialog ref={ref} className="dialog card" onClose={onClose} aria-labelledby="new-project-title">
+    <dialog
+      ref={ref}
+      className="dialog card"
+      onCancel={(e) => {
+        e.preventDefault()
+        onClose()
+      }}
+      aria-labelledby="new-project-title"
+    >
       <form
         method="dialog"
         onSubmit={(e) => {
