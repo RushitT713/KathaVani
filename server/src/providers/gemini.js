@@ -15,8 +15,10 @@ function apiKey() {
   if (!config.GEMINI_API_KEY) throw new ProviderError(PROVIDER, 'auth', 'GEMINI_API_KEY missing', { hint: 'Add it to server/.env.' })
   return config.GEMINI_API_KEY
 }
+// Per-request timeout: an overloaded model can otherwise hang a job indefinitely (seen 2026-11-22 on gemini-3.8-flash).
+export const TEXT_TIMEOUT_MS = 120_000
 function sdk() {
-  client ??= new GoogleGenAI({ apiKey: apiKey(), httpOptions: { retryOptions: { attempts: 1 } } })
+  client ??= new GoogleGenAI({ apiKey: apiKey(), httpOptions: { retryOptions: { attempts: 1 }, timeout: TEXT_TIMEOUT_MS } })
   return client
 }
 
@@ -50,7 +52,7 @@ function imagePart({ buffer, mimeType }) {
  * `call` is the transport (default: throttled, retried, usage-counted SDK call); tests pass a fake.
  * @param {{system?:string, prompt:string, schema:import('zod').ZodType, images?:{buffer:Buffer,mimeType:string}[], model?:string, temperature?:number}} opts
  */
-export async function generateJson({ system, prompt, schema, images = [], model = config.GEMINI_TEXT_MODEL, temperature, call = callText }) {
+export async function generateJson({ system, prompt, schema, images = [], model = config.GEMINI_TEXT_MODEL, temperature, retries, call = callText }) {
   const responseJsonSchema = jsonSchemaFor(schema)
   let lastError = null
   for (let pass = 0; pass < 2; pass++) {
@@ -63,7 +65,7 @@ export async function generateJson({ system, prompt, schema, images = [], model 
         responseJsonSchema,
         ...(temperature != null ? { temperature } : {}),
       },
-    })
+    }, { retries })
     let data
     try {
       data = JSON.parse(response.text ?? '')
@@ -78,7 +80,32 @@ export async function generateJson({ system, prompt, schema, images = [], model 
   throw new ProviderError(PROVIDER, 'invalid_output', `Model output failed validation: ${lastError}`)
 }
 
-async function callText(model, request) {
+/**
+ * Errors after which the next model is tried: quota/rate limits the retries didn't clear, an unknown model (404),
+ * an overloaded model (503 UNAVAILABLE "high demand", 504) or a request timeout.
+ */
+export const isFallbackError = (err) =>
+  err instanceof ProviderError &&
+  (['quota_exhausted', 'rate_limited'].includes(err.code) || [404, 503, 504].includes(err.status) || (err.code === 'network' && /time ?out|timed out|abort/i.test(err.message)))
+
+/**
+ * generateJson over an ordered model list (e.g. [GEMINI_SCRIPT_MODEL, GEMINI_TEXT_MODEL]); moves to the next model
+ * only on isFallbackError. Other errors (auth, invalid_output, network…) are thrown as they are.
+ */
+export async function generateJsonWithFallback(opts, { models, onFallback } = {}) {
+  const list = models?.length ? models : [opts.model ?? config.GEMINI_TEXT_MODEL]
+  for (let i = 0; ; i++) {
+    try {
+      // A model with a fallback after it gets 1 inline retry, not 4: an overloaded model rarely recovers in seconds.
+      return await generateJson({ ...opts, model: list[i], ...(i < list.length - 1 ? { retries: 1 } : {}) })
+    } catch (err) {
+      if (i >= list.length - 1 || !isFallbackError(err)) throw err
+      await onFallback?.(err, list[i], list[i + 1])
+    }
+  }
+}
+
+async function callText(model, request, { retries } = {}) {
   return withRetry(
     async () => {
       await textThrottle()
@@ -92,7 +119,7 @@ async function callText(model, request) {
         throw err
       }
     },
-    { onRetry: (err, n, wait) => console.warn(`[gemini] text retry ${n} in ${wait} ms: ${err.code}`) },
+    { ...(retries != null ? { retries } : {}), onRetry: (err, n, wait) => console.warn(`[gemini] ${model} retry ${n} in ${wait} ms: ${err.code} ${err.status ?? ''}`) },
   )
 }
 

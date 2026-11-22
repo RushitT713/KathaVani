@@ -151,7 +151,7 @@ Editing anything upstream marks dependants `stale: true` (yellow badge). Nothing
 - FR-8 **Analyse:** events, characters (with proposed visual descriptions), locations, props, themes, tone, sensitive-content flags (deities/scripture → reverent depiction rules).
 - FR-9 **Treatments:** exactly 2 (e.g. "Faithful & warm" vs "Cold-open & dramatic"), each with logline, hook (first 10 s), pacing, estimated runtime, and what is invented vs preserved.
 - FR-10 **Draft screenplay** with these constraints:
-  - 2–4 min → ~350–550 Gujarati words total.
+  - 2–4 min → 260–420 Gujarati words total (TTS pace ≈ 1.6 words/s; est. = words ÷ 1.6 + 0.4 s/line). Never padded.
   - Cold-open hook within the first 10 s (peak-tension moment or a question), then flashback.
   - Each line is one sentence, ≤ ~90 Gujarati characters (≤ 2 subtitle lines).
   - Dialogue-led; the narrator bridges, never retells what we see.

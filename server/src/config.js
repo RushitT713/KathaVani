@@ -21,6 +21,8 @@ const EnvSchema = z.object({
   GEMINI_API_KEY: opt,
   GEMINI_TEXT_MODEL: z.string().default('gemini-3.5-flash-lite'),
   GEMINI_TEXT_FALLBACK_MODEL: opt,
+  // Draft/critique/revise: ordered, comma-separated; GEMINI_TEXT_MODEL (flash-lite) is always the last fallback.
+  GEMINI_SCRIPT_MODEL: z.string().default('gemini-3.8-flash,gemini-3.6-flash'),
   GEMINI_TTS_MODEL: z.string().default('gemini-3.8-flash-tts'),
   GEMINI_TEXT_RPM: int(10),
   GEMINI_TTS_RPM: int(3),

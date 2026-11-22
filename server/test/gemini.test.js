@@ -72,3 +72,53 @@ test('generateJson propagates transport errors unchanged (backoff lives in the t
   const err = new ProviderError('gemini', 'quota_exhausted', 'daily quota', { status: 429 })
   await assert.rejects(generateJson({ prompt: 'P', schema: Schema, call: async () => { throw err } }), (e) => e === err)
 })
+
+test('generateJsonWithFallback moves to the next model only on quota / rate limit / unknown model', async () => {
+  const { generateJsonWithFallback } = await import('../src/providers/gemini.js')
+  const seen = []
+  const fallbacks = []
+  const failing = (err) => async (model) => {
+    seen.push(model)
+    if (model === 'script-model') throw err
+    return { text: JSON.stringify({ name: 'ok', count: 1 }) }
+  }
+  for (const err of [
+    new ProviderError('gemini', 'quota_exhausted', 'daily', { status: 429 }),
+    new ProviderError('gemini', 'rate_limited', 'rpm', { status: 429 }),
+    new ProviderError('gemini', 'bad_request', 'models/script-model is not found', { status: 404 }),
+  ]) {
+    seen.length = 0
+    const out = await generateJsonWithFallback({ prompt: 'P', schema: Schema, call: failing(err) }, {
+      models: ['script-model', 'lite-model'],
+      onFallback: (e, from, to) => fallbacks.push(`${e.code}:${from}->${to}`),
+    })
+    assert.equal(out.model, 'lite-model')
+    assert.deepEqual(seen, ['script-model', 'lite-model'])
+  }
+  assert.equal(fallbacks.length, 3)
+
+  // auth and invalid_output are not model problems: no fallback.
+  for (const err of [new ProviderError('gemini', 'auth', 'bad key', { status: 403 }), new ProviderError('gemini', 'bad_request', 'bad field', { status: 400 })]) {
+    seen.length = 0
+    await assert.rejects(generateJsonWithFallback({ prompt: 'P', schema: Schema, call: failing(err) }, { models: ['script-model', 'lite-model'] }), (e) => e === err)
+    assert.deepEqual(seen, ['script-model'])
+  }
+})
+
+test('fallback also on 503 overload and timeouts; non-last models get 1 inline retry, the last keeps the default', async () => {
+  const { generateJsonWithFallback, isFallbackError } = await import('../src/providers/gemini.js')
+  assert.ok(isFallbackError(new ProviderError('gemini', 'server', 'This model is currently experiencing high demand.', { status: 503 })))
+  assert.ok(isFallbackError(new ProviderError('gemini', 'network', 'Request timed out after 120000ms')))
+  assert.ok(!isFallbackError(new ProviderError('gemini', 'server', 'Internal error', { status: 500 })))
+  assert.ok(!isFallbackError(new ProviderError('gemini', 'network', 'ECONNRESET')))
+
+  const seen = []
+  const call = async (model, _request, opts) => {
+    seen.push([model, opts?.retries])
+    if (model !== 'lite') throw new ProviderError('gemini', 'server', 'high demand', { status: 503 })
+    return { text: JSON.stringify({ name: 'ok', count: 1 }) }
+  }
+  const out = await generateJsonWithFallback({ prompt: 'P', schema: Schema, call }, { models: ['flash-38', 'flash-36', 'lite'] })
+  assert.equal(out.model, 'lite')
+  assert.deepEqual(seen, [['flash-38', 1], ['flash-36', 1], ['lite', undefined]])
+})

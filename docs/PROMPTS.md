@@ -181,17 +181,22 @@ Output:
 ```
 `emotion` enum: `neutral|warm|happy|excited|curious|sly|scared|sad|angry|surprised|solemn|tender`.
 Hard rules:
-1. Total 350–550 words (scaled to the target runtime).
-2. The first beat is the hook: ≤ 10 s of speech, ends on tension or a question.
+1. Total 260–420 words (measured TTS pace ≈ 1.6 words/s; runtime estimate = words ÷ 1.6 + 0.4 s per line until M3 calibrates it). Never pad to reach a length.
+2. The first beat is the hook: ≤ 10 s of speech; its last line ends on a question or open tension (`?`, `!` or `…`, checked in code).
 3. One sentence per line, ≤ 90 Gujarati characters.
 4. Dialogue carries the story. The narrator bridges time/place and never describes what the picture already shows.
-5. Final beat: 1–2 narrator lines of reflection, no "આ વાર્તાનો બોધ…" phrasing.
+5. Final beat: 1–2 narrator lines of reflection on these characters (an image or a quiet question); it never states a moral or general lesson (no બોધ / શીખ / શિખામણ, no હંમેશાં / ક્યારેય / દરેક maxims; checked in code).
+8. Logic: every action follows from the last; cause and effect intact; the story's trick works exactly as in the source.
+9. No 3+ consecutive lines by one speaker (code); no two lines saying the same thing (code warning + critique).
+10. No Hindi/English words: the list in `server/src/lib/foreignWords.js` (ઝૂઠ, દુલ્હન, બહુત, લેકિન, બાય બાય, ઓકે…) is a hard error in code; the critique checks the rest.
+Draft, critique and revision use `GEMINI_SCRIPT_MODEL` (ordered list, default `gemini-3.8-flash,gemini-3.6-flash`) with `GEMINI_TEXT_MODEL` (flash-lite) as the last fallback.
 6. Character names in Gujarati script; consistent forms of address (e.g. મગરભાઈ).
 7. `direction_en` is acting direction for a voice actor (pace, intention, subtext), ≤ 20 words.
 
 ### 3.6 Critique
-Output `{ scores:{fidelity, hook, pacing, naturalness, subtitleFit, safety, reverence} (1–5), notes:[{priority:high|medium|low, lineId?, issue, suggestion}] }`.
-Must specifically flag: Hindi-isms (quote the word and give the Gujarati alternative), lines over 90 characters, repeated information, narrator describing visuals, an unclear hook.
+Output `{ scores:{fidelity, logic, hook, pacing, naturalness, subtitleFit, safety, reverence} (1–5), notes:[{priority:high|medium|low, category:logic|repetition|language|length|hook|ending|narration|other, lineId?, issue, suggestion}] }`.
+Must specifically flag: **logic/continuity** (does each action follow from the last, is cause and effect intact, is the trick explained correctly), **repetition** (3+ consecutive lines by one speaker, two lines saying the same thing, repeated information), Hindi/English words (quote the word and give the Gujarati alternative; always the code word list), lines over 90 characters, narrator describing visuals, a hook that doesn't end on a question/tension, an ending that states a moral. Never suggest filler to reach a length.
+Code-checked failures are added as `high` notes (`source: checker`) before the **one** revision (§3.7); there are no extra fix passes. What still fails is shown in the editor and blocks G2.
 
 ### 3.7 Revision
 Input: draft + critique. Output: same schema as 3.5. Apply all high- and medium-priority notes; keep line IDs stable where a line survives.

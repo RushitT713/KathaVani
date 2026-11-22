@@ -1,14 +1,16 @@
 // M1 acceptance (TASKS.md): paste the Jackal & Crocodile source → approved screenplay (350–550 words, hook,
 // reflection ending, no line > 90 chars) → reload persists → editing the source after G1 marks the screenplay stale.
 // Requires the server + node runner (`npm run dev`) and GEMINI_API_KEY. Uses ~5 Gemini text requests.
-// Usage: node scripts/m1-accept.mjs [path/to/story.gu.txt]
+// Usage: node scripts/m1-accept.mjs [--keep-fresh] [path/to/story.gu.txt]
+//   --keep-fresh  skip the final source edit, so the project is left approved and not stale (for review exports).
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const BASE = process.env.SMOKE_BASE ?? 'http://127.0.0.1:8787'
-const STORY = process.argv[2] ?? path.join(ROOT, 'assets', 'stories', 'jackal-crocodile.gu.txt')
+const KEEP_FRESH = process.argv.includes('--keep-fresh')
+const STORY = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? path.join(ROOT, 'assets', 'stories', 'jackal-crocodile.gu.txt')
 const JOB_TIMEOUT_MS = 10 * 60_000
 
 async function api(method, url, body) {
@@ -70,7 +72,8 @@ async function main() {
   p = (await api('GET', `/projects/${id}`)).project
   const c = p.checks
   const speaker = (sid) => p.screenplay.speakers.find((s) => s.id === sid)?.characterKey ?? sid
-  console.log(`\nCritique scores: ${JSON.stringify(p.critique.scores)} · ${p.critique.notes.length} notes`)
+  console.log(`\nModels: draft ${p.provenance.draft?.model} · critique ${p.provenance.critique?.model} · revision ${p.provenance.revision?.model}`)
+  console.log(`Critique scores: ${JSON.stringify(p.critique.scores)} · ${p.critique.notes.length} notes`)
   if (c.errors.length) console.log(`Checker errors:\n - ${c.errors.join('\n - ')}`)
   if (c.warnings.length) console.log(`Warnings: ${c.warnings.join(' ')}`)
 
@@ -84,24 +87,27 @@ async function main() {
   const persisted = reload.gates.g2.approved && reload.screenplay.beats.length === p.screenplay.beats.length && reload.treatments.length === 2 && reload.analysis != null
 
   // Edit the source after G1 → the screenplay must go stale (and nothing is deleted).
-  const edited = (await api('PATCH', `/projects/${id}`, { source: { text: `${story}\n` } })).project
+  const edited = KEEP_FRESH ? null : (await api('PATCH', `/projects/${id}`, { source: { text: `${story}\n` } })).project
 
   console.log('\n──────── M1 acceptance ────────')
   console.log(`Word count:     ${c.wordCount}`)
-  console.log(`Est. runtime:   ${c.estSeconds} s (${Math.floor(c.estSeconds / 60)}:${String(c.estSeconds % 60).padStart(2, '0')}) at 2.5 words/s`)
+  console.log(`Est. runtime:   ${c.estSeconds} s (${Math.floor(c.estSeconds / 60)}:${String(c.estSeconds % 60).padStart(2, '0')}) (words/1.6 + 0.4 s/line)`)
   console.log(`Longest line:   ${c.longestLine.length} chars [${c.longestLine.id}] ${c.longestLine.text}`)
   console.log(`Hook (${c.hook.beatId}, ~${c.hook.seconds} s):`)
   for (const l of c.hook.lines) console.log(`   ${speaker(l.speakerId)}: ${l.text}`)
   console.log(`Reflection ending (${c.ending.beatId}):`)
   for (const l of c.ending.lines) console.log(`   ${speaker(l.speakerId)}: ${l.text}`)
   console.log('')
-  ok(c.wordCount >= 350 && c.wordCount <= 550, 'word count 350–550')
+  ok(c.wordCount >= 260 && c.wordCount <= 420, 'word count 260–420')
   ok(c.longLines.length === 0, 'no line > 90 characters')
-  ok(c.hook.ok, 'hook ≤ 10 s')
-  ok(c.ending.ok, 'reflection ending (1–2 narrator lines, no "બોધ")')
+  ok(c.hook.ok, `hook ≤ 10 s and ends on a question/tension${c.hook.reason ? ` (${c.hook.reason})` : ''}`)
+  ok(c.ending.ok, `reflection ending, no moral${c.ending.reason ? ` (${c.ending.reason})` : ''}`)
+  ok(c.foreignWords.length === 0, `no listed Hindi/English words${c.foreignWords.length ? ` (${c.foreignWords.map((f) => f.found).join(', ')})` : ''}`)
+  ok(c.speakerRuns.length === 0, 'no 3+ consecutive lines by one speaker')
+  ok(c.errors.length === 0, `no hard-rule errors (${c.errors.length})`)
   ok(p.gates.g2.approved || reload.gates.g2.approved, 'G2 approved')
   ok(persisted, 'reload persists analysis, treatments, screenplay and G2')
-  ok(edited.stale.screenplay === true && edited.screenplay != null && edited.gates.g1.approved === false, 'source edit after G1 → screenplay stale (kept), G1 revoked')
+  if (!KEEP_FRESH) ok(edited.stale.screenplay === true && edited.screenplay != null && edited.gates.g1.approved === false, 'source edit after G1 → screenplay stale (kept), G1 revoked')
   console.log(`\nProject id: ${id}`)
 }
 

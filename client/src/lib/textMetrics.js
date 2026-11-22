@@ -1,10 +1,17 @@
 // Mirror of server/src/lib/textMetrics.js (keep in sync): live word count, runtime and hard-rule checks in the editor.
+import { findForeignWords } from './foreignWords.js'
 
-export const WORDS_PER_SEC = 2.5 // estimate until M3 measures real TTS durations
-export const WORD_RANGE = [350, 550]
+// Runtime estimate until M3 calibrates it from real TTS durations (review 2026-11-22: measured pace ~1.6 words/s).
+export const WORDS_PER_SEC = 1.6
+export const SEC_PER_LINE = 0.4
+export const WORD_RANGE = [260, 420]
 export const MAX_LINE_CHARS = 90
 export const MAX_HOOK_SEC = 10
-export const MORAL_PHRASE = /બોધ/
+export const MAX_SAME_SPEAKER_RUN = 2 // 3+ consecutive lines by one speaker is an error
+// The ending reflects; it never states a lesson. Moral words, and generalising words that turn it into a maxim.
+export const MORAL_WORDS = /બોધ|શીખ|શિખામણ|સીખ|સાર એ/
+export const GENERALISING_WORDS = /હંમેશ|હમેશ|ક્યારેય|સદાય|દરેક|સૌ કોઈ|જે કોઈ/
+export const HOOK_END = /[?!…]$/
 
 /** Whitespace-separated tokens that contain a letter or digit (punctuation-only tokens don't count). */
 export function wordCount(text) {
@@ -14,7 +21,9 @@ export function wordCount(text) {
 /** Line length in Unicode code points (a Gujarati matra or virama counts as one): conservative for subtitles. */
 export const lineLength = (text) => [...String(text ?? '').trim()].length
 
-export const estSeconds = (words) => Math.round(words / WORDS_PER_SEC)
+/** Seconds of speech: words / 1.6 + 0.4 s per line. */
+export const estSeconds = (words, lines = 0) => Math.round(words / WORDS_PER_SEC + lines * SEC_PER_LINE)
+const estExact = (words, lines) => words / WORDS_PER_SEC + lines * SEC_PER_LINE
 
 export const allLines = (sp) => (sp?.beats ?? []).flatMap((b) => b.lines ?? [])
 
@@ -23,11 +32,42 @@ export function narratorIds(sp) {
   return new Set([...ids, 'narrator'])
 }
 
+const wordSet = (text) => new Set(String(text ?? '').split(/[\s,.!?…;:—-]+/u).filter((t) => /[\p{L}]/u.test(t)))
+
+/** Pairs of lines that say (nearly) the same thing: word-set Jaccard ≥ 0.7 over lines of ≥ 4 words. */
+export function nearDuplicates(lines) {
+  const sets = lines.map((l) => ({ id: l.id, s: wordSet(l.text) })).filter((x) => x.s.size >= 4)
+  const pairs = []
+  for (let i = 0; i < sets.length; i++) {
+    for (let j = i + 1; j < sets.length; j++) {
+      const a = sets[i].s
+      const b = sets[j].s
+      const inter = [...a].filter((w) => b.has(w)).length
+      if (inter / (a.size + b.size - inter) >= 0.7) pairs.push([sets[i].id, sets[j].id])
+    }
+  }
+  return pairs
+}
+
+/** Runs of more than MAX_SAME_SPEAKER_RUN consecutive lines by one speaker (across beats). */
+export function speakerRuns(lines) {
+  const runs = []
+  let start = 0
+  for (let i = 1; i <= lines.length; i++) {
+    if (i === lines.length || lines[i].speakerId !== lines[start].speakerId) {
+      if (i - start > MAX_SAME_SPEAKER_RUN) runs.push({ speakerId: lines[start].speakerId, lineIds: lines.slice(start, i).map((l) => l.id) })
+      start = i
+    }
+  }
+  return runs
+}
+
 /**
  * Hard-rule checks. `errors` block G2; `warnings` are advice.
- * @returns {{wordCount:number, estSeconds:number, longLines:object[], longestLine:object|null,
- *   hook:{beatId, lines:object[], seconds:number, ok:boolean}, ending:{beatId, lines:object[], ok:boolean, reason:string|null},
- *   errors:string[], warnings:string[]}}
+ * @returns {{wordCount:number, lineCount:number, estSeconds:number, longLines:object[], longestLine:object|null,
+ *   hook:{beatId, lines:object[], seconds:number, ok:boolean, reason:string|null},
+ *   ending:{beatId, lines:object[], ok:boolean, reason:string|null},
+ *   foreignWords:object[], speakerRuns:object[], duplicates:string[][], errors:string[], warnings:string[]}}
  */
 export function screenplayChecks(sp) {
   const beats = sp?.beats ?? []
@@ -37,19 +77,31 @@ export function screenplayChecks(sp) {
   const longLines = lengths.filter((l) => l.length > MAX_LINE_CHARS)
   const longestLine = lengths.reduce((a, b) => (!a || b.length > a.length ? b : a), null)
 
+  // Hook: ≤ 10 s of speech and ends on a question or open tension.
   const first = beats[0]
-  const hookWords = (first?.lines ?? []).reduce((n, l) => n + wordCount(l.text), 0)
-  const hookSec = hookWords / WORDS_PER_SEC
-  const hook = { beatId: first?.id ?? null, lines: first?.lines ?? [], seconds: Math.round(hookSec * 10) / 10, ok: Boolean(first?.lines?.length) && hookSec <= MAX_HOOK_SEC }
+  const hookLines = first?.lines ?? []
+  const hookSec = estExact(hookLines.reduce((n, l) => n + wordCount(l.text), 0), hookLines.length)
+  const lastHook = hookLines.at(-1)?.text?.trim() ?? ''
+  let hookReason = null
+  if (!hookLines.length) hookReason = 'There is no hook beat.'
+  else if (hookSec > MAX_HOOK_SEC) hookReason = `The hook (first beat) runs ~${Math.round(hookSec * 10) / 10} s; keep it within ${MAX_HOOK_SEC} s.`
+  else if (!HOOK_END.test(lastHook)) hookReason = 'The hook must end on a question or open tension (its last line ends with ?, ! or …).'
+  const hook = { beatId: first?.id ?? null, lines: hookLines, seconds: Math.round(hookSec * 10) / 10, ok: hookReason === null, reason: hookReason }
 
+  // Ending: 1–2 narrator lines of reflection that state no moral.
   const last = beats.length > 1 ? beats.at(-1) : null
   const narr = narratorIds(sp)
   let reason = null
   if (!last) reason = 'There is no final reflection beat.'
   else if (!last.lines?.length || last.lines.length > 2) reason = `The final beat must have 1–2 lines (has ${last.lines?.length ?? 0}).`
   else if (!last.lines.every((l) => narr.has(l.speakerId))) reason = 'The final beat must be spoken by the narrator only.'
-  else if (last.lines.some((l) => MORAL_PHRASE.test(l.text))) reason = 'The ending must not use "આ વાર્તાનો બોધ…" phrasing.'
+  else if (last.lines.some((l) => MORAL_WORDS.test(l.text))) reason = 'The ending states a moral ("બોધ / શીખ…"); reflect on these characters instead.'
+  else if (last.lines.some((l) => GENERALISING_WORDS.test(l.text))) reason = 'The ending states a general lesson (હંમેશાં / ક્યારેય / દરેક…); reflect on these characters and this moment instead.'
   const ending = { beatId: last?.id ?? null, lines: last?.lines ?? [], ok: reason === null, reason }
+
+  const foreignWords = lines.flatMap((l) => findForeignWords(l.text).map((f) => ({ ...f, lineId: l.id })))
+  const runs = speakerRuns(lines)
+  const duplicates = nearDuplicates(lines)
 
   const errors = []
   const warnings = []
@@ -57,13 +109,17 @@ export function screenplayChecks(sp) {
   if (words < WORD_RANGE[0] || words > WORD_RANGE[1]) errors.push(`Word count ${words} is outside ${WORD_RANGE[0]}–${WORD_RANGE[1]}.`)
   for (const l of longLines) errors.push(`Line ${l.id} has ${l.length} characters (max ${MAX_LINE_CHARS}).`)
   if (lines.some((l) => !String(l.text ?? '').trim())) errors.push('Some lines are empty.')
-  if (!hook.ok) errors.push(`The hook (first beat) runs ~${hook.seconds} s; keep it within ${MAX_HOOK_SEC} s.`)
+  if (!hook.ok) errors.push(hookReason)
   if (!ending.ok) errors.push(reason)
+  for (const f of foreignWords) errors.push(`Line ${f.lineId}: "${f.found}" is ${f.lang}; use ${f.use}.`)
+  for (const r of runs) errors.push(`Lines ${r.lineIds[0]}–${r.lineIds.at(-1)}: ${r.lineIds.length} lines in a row by "${r.speakerId}" (max ${MAX_SAME_SPEAKER_RUN}).`)
   const speakerIds = new Set((sp?.speakers ?? []).map((s) => s.id))
   const unknown = [...new Set(lines.map((l) => l.speakerId).filter((id) => !speakerIds.has(id)))]
   if (unknown.length) errors.push(`Unknown speaker id(s): ${unknown.join(', ')}.`)
-  const lastHook = hook.lines.at(-1)?.text?.trim() ?? ''
-  if (lastHook && !/[?!…]$/.test(lastHook)) warnings.push('The hook usually ends on tension or a question.')
+  for (const [a, b] of duplicates) warnings.push(`Lines ${a} and ${b} say nearly the same thing.`)
 
-  return { wordCount: words, lineCount: lines.length, estSeconds: estSeconds(words), longLines, longestLine, hook, ending, errors, warnings }
+  return {
+    wordCount: words, lineCount: lines.length, estSeconds: estSeconds(words, lines.length), longLines, longestLine,
+    hook, ending, foreignWords, speakerRuns: runs, duplicates, errors, warnings,
+  }
 }

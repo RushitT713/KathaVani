@@ -62,9 +62,10 @@ export const LlmScreenplaySchema = z.object({
 
 // §3.6 Critique
 const score = z.number().int().min(1).max(5)
+export const NOTE_CATEGORIES = ['logic', 'repetition', 'language', 'length', 'hook', 'ending', 'narration', 'other']
 export const CritiqueSchema = z.object({
-  scores: z.object({ fidelity: score, hook: score, pacing: score, naturalness: score, subtitleFit: score, safety: score, reverence: score }),
-  notes: z.array(z.object({ priority: z.enum(['high', 'medium', 'low']), lineId: str.optional(), issue: str, suggestion: str })),
+  scores: z.object({ fidelity: score, logic: score, hook: score, pacing: score, naturalness: score, subtitleFit: score, safety: score, reverence: score }),
+  notes: z.array(z.object({ priority: z.enum(['high', 'medium', 'low']), category: z.enum(NOTE_CATEGORIES), lineId: str.optional(), issue: str, suggestion: str })),
 })
 
 // Stored shape (PRD §8.2) — also the PATCH /screenplay body.

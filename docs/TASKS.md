@@ -48,8 +48,9 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 - [x] P0 Stage 2 Screenplay: analyse → 2 treatment cards → select → draft+critique+revise job → editor (word count, runtime, 90-char warnings) → critique panel → **G2**
 - [x] P0 Stale propagation library + unit tests (`node --test`) for the PRD §5.2 table rows that touch M1
 
-**Accept M1:** Paste the Jackal & Crocodile Gujarati source → reach an approved screenplay of 350–550 words with hook, reflection ending and no line > 90 chars; reload the page and everything persists; editing the source after G1 marks the screenplay stale.
+**Accept M1:** Paste the Jackal & Crocodile Gujarati source → reach an approved screenplay of ~~350–550~~ **260–420** words (changed in review 2026-11-22) with hook, reflection ending and no line > 90 chars; reload the page and everything persists; editing the source after G1 marks the screenplay stale.
 **✅ M1 acceptance passed 2026-11-22** (`node scripts/m1-accept.mjs`, project `6b02c9a9dc69f902481a73b7`): 379 words, est. 2:32, longest line 69 chars, hook ~4.4 s, 1-line narrator reflection; G2 approved; reload persists; source edit → screenplay stale + G1 revoked. Server tests 59/59, worker 13/13, smoke passed, client build + lint clean. OCR + cleanup also run live once (S3 test card, read exactly). Awaiting Rushit's review of the UI.
+**Review fixes 2026-11-22:** "New project" did nothing (dialog closed itself under StrictMode) → fixed, and every button on the projects list, Source and Screenplay stages was click-tested in headless Chrome. Screenplay rules tightened (260–420 words, hook question/tension, no moral, logic + repetition + word-list checks, `GEMINI_SCRIPT_MODEL`, no length-fixing passes). Fresh draft v3 (project `6b02d72ccc318c01bff12ebf`, `docs/review/jackal-screenplay-v3.md`): 297 words, 30 lines, est. 3:18, 0 checker errors. **The 350–550 run above is superseded; M1 re-acceptance = Rushit approving v3 (or an edit of it) at G2.**
 
 ---
 

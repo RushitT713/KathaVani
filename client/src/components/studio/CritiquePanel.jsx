@@ -1,7 +1,7 @@
 import { useProjectAction } from '../../hooks/useProject'
 import { ErrorNote } from './common'
 
-const SCORE_NAMES = { fidelity: 'Fidelity', hook: 'Hook', pacing: 'Pacing', naturalness: 'Gujarati', subtitleFit: 'Subtitles', safety: 'Family-safe', reverence: 'Reverence' }
+const SCORE_NAMES = { fidelity: 'Fidelity', logic: 'Logic', hook: 'Hook', pacing: 'Pacing', naturalness: 'Gujarati', subtitleFit: 'Subtitles', safety: 'Family-safe', reverence: 'Reverence' }
 
 export default function CritiquePanel({ project }) {
   const act = useProjectAction(project._id)
@@ -13,7 +13,7 @@ export default function CritiquePanel({ project }) {
       <p className="small muted">The revision already applied the high and medium notes. Tick a note once you have checked it.</p>
       <dl className="scores">
         {Object.entries(SCORE_NAMES).map(([k, label]) => (
-          <div key={k}><dt>{label}</dt><dd><span className="dots" aria-label={`${scores[k]} of 5`}>{'●'.repeat(scores[k])}{'○'.repeat(5 - scores[k])}</span></dd></div>
+          scores[k] == null ? null : <div key={k}><dt>{label}</dt><dd><span className="dots" aria-label={`${scores[k]} of 5`}>{'●'.repeat(scores[k])}{'○'.repeat(5 - scores[k])}</span></dd></div>
         ))}
       </dl>
       <span className="label">{open} open · {notes.length - open} resolved</span>
@@ -24,6 +24,7 @@ export default function CritiquePanel({ project }) {
               <input type="checkbox" checked={Boolean(n.resolved)} onChange={(e) => act.mutate({ path: `/critique/notes/${i}`, method: 'PATCH', body: { resolved: e.target.checked } })} />
               <span>
                 <span className={`chip chip-p-${n.priority}`}>{n.priority}</span>
+                {n.category && <span className="chip chip-locked"> {n.category}</span>}
                 {n.lineId && <span className="mono small"> {n.lineId}</span>}
                 {n.source === 'checker' && <span className="mono small muted"> checker</span>}
                 <span className="issue"> {n.issue}</span>

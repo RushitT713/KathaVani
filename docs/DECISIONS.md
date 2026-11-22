@@ -188,3 +188,18 @@ Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules")
 - `generateJson` gained an optional `call` transport parameter (default: the throttled, retried, usage-counted SDK call) as the unit-test seam.
 - The landing page's global `index.css` styles bare `.row`, `.stage`, `.card`, `p`, `h1–h3` and `input`; the landing is untouched and `studio.css` neutralises those rules inside `.studio-page`.
 - Not built in M1: project duplicate/delete (archive/restore only), Settings page.
+
+## 2026-11-22 — M1 review fixes (Rushit)
+
+### Bug: "New project" did nothing
+- **Cause:** React StrictMode's dev-only mount → cleanup → remount ran `showModal()`, `close()`, `showModal()`. The queued `close` event then reached `onClose` → `setCreating(false)`, unmounting the dialog ~20 ms after it opened. No error, no request, so nothing showed in the console.
+- **Fix:** the dialog never closes in an effect cleanup and doesn't listen to `close`; only user actions close it (Escape via the user-only `cancel` event, Cancel button). Verified by clicking in headless Chrome over CDP, plus a 35-step click-through of every control on the projects list and the Source/Screenplay stages (all respond; the 2 first-run failures were test-script artefacts, re-checked).
+- **Found on the way:** a job whose cancel was requested was re-queued as "stale" after a server restart and ran again; and the double-click dedupe returned such a job. `requeueStale` (Node and Python) now cancels stale cancel-requested jobs; the dedupe ignores them.
+
+### Screenplay rules (supersede the M1 length choices above)
+- **Words 260–420; runtime = words ÷ 1.6 + 0.4 s per line** (measured TTS pace ≈ 1.6 words/s; M3 calibrates from real durations). **Never pad:** the length-fixing passes are removed; the prompts carry a beat plan (35–45 lines typical, fewer if the story is told) and "never pad"; under-length is reported but the only fix suggested is a missing story step.
+- **New hard rules in code (block G2):** the hook's last line ends with `?`, `!` or `…`; the ending has no moral words (બોધ, શીખ, શિખામણ…) and no generalising words (હંમેશાં, ક્યારેય, દરેક…); no 3+ consecutive lines by one speaker; no word from `server/src/lib/foreignWords.js` (Hindi: દુલ્હન, ઝૂઠ*, બહુત, લેકિન, હૈ, ક્યોં, શાદી, ઇંતજાર; English: બાય, ઓકે, સોરી, થેંક્યુ). Deliberately not listed because they are valid Gujarati too: થા, ઔર, મેં. Near-duplicate lines (word-set Jaccard ≥ 0.7) are a warning.
+- **Critique:** new `logic` score and a logic/continuity check (cause and effect, the trick explained as in the source); notes carry a `category`; the code word list is in the prompt.
+- **`GEMINI_SCRIPT_MODEL`** for draft/critique/revise, an ordered list: default `gemini-3.8-flash,gemini-3.6-flash`, then `GEMINI_TEXT_MODEL` (flash-lite) as the last fallback. Docs (2026-11-22): 3.8-flash is "our most intelligent Flash model", stable, free tier; 3.6-flash stable, free tier; RPM/RPD aren't published. **3.8-flash returned 503 UNAVAILABLE ("high demand") on every call today**, so 3.6-flash was added as the middle step.
+- **Provider:** text requests now time out after 120 s (a 3.8-flash call hung > 4 min); fallback also on 503/504 and timeouts; a model with a fallback after it gets 1 inline retry instead of 4.
+- v3 run: all three steps fell back to 3.6-flash; 133 s; 297 words / 30 lines / est. 3:18; 0 checker errors.
