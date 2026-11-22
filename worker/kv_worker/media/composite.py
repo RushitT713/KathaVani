@@ -3,10 +3,15 @@
 wall (texture x mood colour) → plate paint → props + cast (anchor, height table, flip for facing, z-order,
 mood-coloured outline + shadow) → border.
 
+Scale (2026-11-23): one character scale per location. The tallest cast member of ALL the shots at a location (the
+`ref_tallest` the caller passes) is 20 % of the frame height at wide, so a character never changes size between shots
+there. The plate is a full 16:9 scene: its painted ground line is the ground row (no cropping of the painted sky).
+
 Camera (M3 review): the scene is laid out at wide scale; the shot size is a camera zoom on it (heights.ZOOM), plate and
 figures together. The plate's ground line stays the anchor: zooming in lowers it in the frame (GROUND_DROP), so a
 medium/close crop cuts empty wall above, never the ground. The zoom is pulled back until no cast member exceeds
-MAX_CAST_H of the frame height (MAX_CAST_W of its width, for long figures).
+MAX_CAST_H of the frame height (MAX_CAST_W of its width, for long figures). A medium/close shot with camera `push-in`
+is reached by a smooth push (M4): its key frame is the FIRST frame, at wide scale, and camera.zoomEnd is the target.
 
 Staging rules (M2 review / M3 review):
   dialogue: two standing characters at 35 % / 65 % of the width, facing each other (walkers/hoppers keep their
@@ -17,7 +22,6 @@ Staging rules (M2 review / M3 review):
             with nobody to hold it bites the nearest prop's base (the banyan root, s30)
   ride:     an entry with `on: <key>` sits on that carrier's back (its base on the carrier's top edge at the rider's x)
   fit:      props shrink to fit between the borders and move fully inside the frame
-The accent prop (palette "accent") keeps its painted colours: its cut-out is composited as is, never repainted.
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ from .heights import WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
-COMPOSITOR_VERSION = 3  # part of the inputs hash: bump when the staging rules change
+COMPOSITOR_VERSION = 4  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
 DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
 SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
@@ -217,17 +221,19 @@ def _set_facing(item: Item, facing: str, mood_rgb) -> None:
 
 
 def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, camera: dict | None = None,
-                  plate: dict | None = None, border: Image.Image | None = None, purpose: str | None = None) -> tuple[Image.Image, dict]:
-    """plate: {paint, texture, groundY} (plate pixel coords) or None (plain mood wall).
+                  plate: dict | None = None, border: Image.Image | None = None, purpose: str | None = None,
+                  ref_tallest: str | None = None, end_view: bool = False) -> tuple[Image.Image, dict]:
+    """plate: {paint, texture, groundY} (plate pixel coords) or None (plain mood wall). ref_tallest: height key of the
+    tallest cast member at the location (the one scale for every shot there). end_view: render a push-in at its target.
     Returns (1920x1080 RGB key frame, info with every placement, the camera and the staging rules applied)."""
-    world_ground = table.get("groundLine", 0.70) * H
+    world_ground = (plate["groundY"] / plate["paint"].height if plate else table.get("groundLine", 0.70)) * H
     camera = camera or {"move": "hold", "intensity": 1}
     staging: list[str] = []
     in_top, in_bot = inner_rows(border)
     in_top, in_bot = in_top + MARGIN, in_bot - MARGIN
 
     # 1. camera zoom = the shot size, pulled back until no cast member exceeds half the frame
-    tallest = tallest_key(items, table["values"])
+    tallest = ref_tallest if ref_tallest in table["values"] else tallest_key(items, table["values"])
     f1 = {id(it): size_factor(it, table, tallest) for it in items}
     zoom = ZOOM.get(shot_size, 1.0)
     for it in items:
@@ -238,6 +244,11 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
         if cap < zoom:
             staging.append(f"camera: zoom {zoom:.2f} → {cap:.2f} ({it.key} capped at {MAX_CAST_H:.0%} height / {MAX_CAST_W:.0%} width)")
             zoom = cap
+    zoom_end = zoom
+    push = (camera or {}).get("move") == "push-in" and zoom > 1.0 and not end_view
+    if push:  # reached by a smooth push-in: the first frame is the wide framing, no hard size change
+        zoom = 1.0
+        staging.append(f"push-in: starts wide, eases to {zoom_end:.2f}")
 
     # 2. ground row: lower as the camera moves in (cuts empty wall above); a river band in use stays on screen
     ground = world_ground + (GROUND_DROP.get(shot_size, 0.0) * H if zoom > 1.0 else 0.0)
@@ -354,13 +365,13 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
         frame = frame.crop(((W - cw) // 2, (H - ch) // 2, (W - cw) // 2 + cw, (H - ch) // 2 + ch)).resize((W, H), Image.LANCZOS)
     if border is not None:
         frame.alpha_composite(border.convert("RGBA").resize((W, H)) if border.size != (W, H) else border.convert("RGBA"))
-    cam = {"zoom": round(zoom, 3), "groundRow": round(ground, 1), "riverBand": [round(ground + b) for b in band] if band else None}
+    cam = {"zoom": round(zoom, 3), "zoomEnd": round(zoom_end, 3), "push": push, "groundRow": round(ground, 1), "riverBand": [round(ground + b) for b in band] if band else None}
     return frame.convert("RGB"), {"plate": pinfo, "camera": cam, "tallest": tallest, "groundRow": round(ground, 1), "staging": staging, "placements": placements}
 
 
-def inputs_hash(shot: dict, sources: dict, table: dict, accent: str | None) -> str:
+def inputs_hash(shot: dict, sources: dict, table: dict, accent: str | None, ref_tallest: str | None = None) -> str:
     """Hash of everything a key frame depends on (compositor version + shot composition fields + source asset ids +
     heights + accent)."""
     keys = ["purpose", "locationKey", "shotSize", "mood", "props", "cast", "camera"]
-    doc = {"v": COMPOSITOR_VERSION, "shot": {k: shot.get(k) for k in keys}, "sources": sources, "heights": table, "accent": accent}
+    doc = {"v": COMPOSITOR_VERSION, "shot": {k: shot.get(k) for k in keys}, "sources": sources, "heights": table, "accent": accent, "refTallest": ref_tallest}
     return hashlib.sha1(json.dumps(doc, sort_keys=True, default=str).encode("utf-8")).hexdigest()

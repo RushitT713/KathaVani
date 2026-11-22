@@ -1,5 +1,5 @@
 {
-  "note": "Sprites for the procedural sky (M4). White paint, transparent background; birds flap by swapping bird_a/bird_b (same size). Source: assets/chatgpt/prop-*.png.",
+  "note": "Sprites for M4 ambient motion. White paint, transparent background; birds flap, deer walk and fish swim by swapping a/b (same size). A sprite kind that a location paints into its set (Location.painted) is not placed there. Source: assets/chatgpt/.",
   "sprites": {
     "sun": {
       "file": "sun.png",
@@ -12,7 +12,8 @@
         151,
         17,
         1
-      ]
+      ],
+      "kind": "sky"
     },
     "bird_a": {
       "file": "bird_a.png",
@@ -25,7 +26,8 @@
         153,
         19,
         1
-      ]
+      ],
+      "kind": "sky"
     },
     "bird_b": {
       "file": "bird_b.png",
@@ -38,7 +40,78 @@
         153,
         18,
         1
-      ]
+      ],
+      "kind": "sky"
+    },
+    "cloud": {
+      "file": "cloud.png",
+      "size": [
+        1061,
+        383
+      ],
+      "source": "assets/chatgpt/sprite-cloud.png",
+      "wallKey": [
+        159,
+        26,
+        1
+      ],
+      "kind": "sky"
+    },
+    "deer_a": {
+      "file": "deer_a.png",
+      "size": [
+        864,
+        814
+      ],
+      "source": "assets/chatgpt/sprite-deer_a.png",
+      "wallKey": [
+        149,
+        21,
+        1
+      ],
+      "kind": "ground"
+    },
+    "deer_b": {
+      "file": "deer_b.png",
+      "size": [
+        864,
+        814
+      ],
+      "source": "assets/chatgpt/sprite-deer_b.png",
+      "wallKey": [
+        152,
+        20,
+        1
+      ],
+      "kind": "ground"
+    },
+    "fish_a": {
+      "file": "fish_a.png",
+      "size": [
+        861,
+        700
+      ],
+      "source": "assets/chatgpt/sprite-fish_a.png",
+      "wallKey": [
+        151,
+        21,
+        1
+      ],
+      "kind": "water"
+    },
+    "fish_b": {
+      "file": "fish_b.png",
+      "size": [
+        861,
+        700
+      ],
+      "source": "assets/chatgpt/sprite-fish_b.png",
+      "wallKey": [
+        157,
+        21,
+        1
+      ],
+      "kind": "water"
     }
   }
 }

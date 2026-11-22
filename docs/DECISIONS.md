@@ -288,3 +288,11 @@ Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules")
 - **Sky sprites → `assets/sky/`** (`sun.png`, `bird_a.png`, `bird_b.png` + `sky.json`): white paint, transparent wall, wall-keyed; the two birds share one crop box so the flap swap does not jitter. **Hero images → `assets/hero/`** (`thumbnail.png`, `title-bg.png`, `bride.png`: borders baked in, not for the video frames). Both are static repo assets like the border, so they have no Asset docs.
 - Key frames: compositor version 3 in the inputs hash (all frames stale by hash; all 30 recomposited, 0 neurons).
 
+
+## 2026-11-23 — Painted sets replace the plates; one scale per location; wide by default
+
+- **Sets:** `set-river → river_bank`, `set-field → melon_field`, `set-banyan → banyan_spot` (16:9, 1672×941) replace the `plate-*` images. The ground line and the river/field band are detected as before (stored on the plate). The compositor now takes the ground row from the plate's own ground line, so the painted sun/clouds are never cropped. The banyan set has a river band, so `banyan_spot.band = river` (an aquatic character sits in the water there, the jackal on the bank).
+- **Painted landmarks:** `Location.painted` lists what a set already paints (`banyan_spot`: banyan_tree, sun, cloud, deer; the other two: sun, cloud). The compositor skips a shot prop listed there (no shot data deleted; `banyan_tree` stays for s30 at the river). M4 places no sprite of a painted kind on that location.
+- **Sprites** (`assets/sky/`, `sky.json`, with a `kind`): sun, cloud, bird_a/b, deer_a/b (ground), fish_a/b (water); a/b pairs share one crop.
+- **Steady scale:** the tallest cast member over ALL shots of a location is 20 % of the frame at wide (`ref_tallest`, in the inputs hash; COMPOSITOR_VERSION 4), so no character changes size between shots.
+- **Shot sizes:** medium/close only on s1 (medium), s16 (close), s18 (medium), s22 (close), s27 (medium); all others wide. These five carry `camera: push-in`: the key frame is the first frame at wide scale and `camera.zoomEnd` is the target M4 eases to. A hold/other camera on a medium/close shot would still hard-crop: the plan should not ask for it.

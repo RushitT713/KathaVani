@@ -20,7 +20,7 @@ from ..errors import TaskError
 from ..ffmpeg import run
 from ..media.composite import Item, compose_frame, inputs_hash
 from ..media.contact_sheet import font
-from ..media.heights import load_heights
+from ..media.heights import is_length, load_heights
 from ..media.plate import MOODS
 from ..store import load_asset_image, project_dir, rel_path, save_image_asset
 
@@ -63,8 +63,17 @@ def project_heights(cfg, project: dict, characters: list[dict], props: list[dict
     return table
 
 
+def location_tallest(db, shot: dict, characters: dict, table: dict) -> str | None:
+    """The one character scale per location: height key of the tallest cast member over ALL the shots at the location
+    (standing height; a *Length key counts a third of its length, like tallest_key)."""
+    keys = {c.get("characterKey") for s in db["shots"].find({"projectId": shot["projectId"], "archived": False, "locationKey": shot["locationKey"]}) for c in s.get("cast") or []}
+    hk = {(characters[k].get("heightKey") or k) for k in keys if k in characters}
+    hk = {k for k in hk if k in table["values"]}
+    return max(hk, key=lambda k: table["values"][k] / 3 if is_length(k) else table["values"][k]) if hk else None
+
+
 def build_scene(db, storage, cfg, shot: dict):
-    """Load everything one shot needs → (items, plate, table, sources, warnings)."""
+    """Load everything one shot needs → (items, plate, table, sources, warnings, ref_tallest)."""
     pid = shot["projectId"]
     project = db["projects"].find_one({"_id": pid}) or {}
     characters = {c["key"]: c for c in db["characters"].find({"projectId": pid})}
@@ -83,7 +92,10 @@ def build_scene(db, storage, cfg, shot: dict):
     else:
         warnings.append(f"location {shot['locationKey']}: no plate split; plain mood wall used")
 
+    painted = set(loc.get("painted") or [])  # landmarks already painted into the location's set: never placed on top
     for p in shot.get("props") or []:
+        if p.get("propKey") in painted:
+            continue
         prop = props.get(p.get("propKey"))
         cid = ((prop or {}).get("image") or {}).get("cutoutAssetId")
         if not cid:
@@ -121,7 +133,7 @@ def build_scene(db, storage, cfg, shot: dict):
                           anchor=c.get("anchor") or "center", facing=c.get("facing") or "right", z=float(c.get("z") or 0),
                           offset=(float(off.get("x") or 0), float(off.get("y") or 0)), behavior=c.get("behavior"), on=c.get("on"),
                           river=in_river(loc, ch, c)))
-    return project, items, plate, table, sources, warnings
+    return project, items, plate, table, sources, warnings, location_tallest(db, shot, characters, table)
 
 
 def media_keyframe(payload: dict, ctx) -> dict:
@@ -132,24 +144,24 @@ def media_keyframe(payload: dict, ctx) -> dict:
     if not shot:
         return {"skipped": "shot not found (re-planned?)"}
     t0 = time.perf_counter()
-    project, items, plate, table, sources, warnings = build_scene(db, storage, cfg, shot)
+    project, items, plate, table, sources, warnings, ref = build_scene(db, storage, cfg, shot)
     accent = (project.get("style") or {}).get("accent")
-    h = inputs_hash(shot, sources, table, accent)
+    h = inputs_hash(shot, sources, table, accent, ref)
     border_path = cfg.assets_dir / "style" / "warli-border.png"
     border = Image.open(border_path).convert("RGBA") if border_path.is_file() else None
     if border is None:
         warnings.append("border asset missing")
     mood = MOODS.get(shot.get("mood") or "day", MOODS["day"])
     frame, info = compose_frame(items=items, table=table, shot_size=shot.get("shotSize") or "wide", mood_rgb=mood,
-                                camera=shot.get("camera"), plate=plate, border=border, purpose=shot.get("purpose"))
+                                camera=shot.get("camera"), plate=plate, border=border, purpose=shot.get("purpose"), ref_tallest=ref)
     meta = {"inputsHash": h, "mood": shot.get("mood"), "staging": info["staging"], "placements": info["placements"], "plate": info["plate"],
             "tallest": info["tallest"], "camera": info["camera"], "warnings": warnings, "ms": int((time.perf_counter() - t0) * 1000)}
     aid = save_image_asset(db, storage, pid, ["frames"], f"{shot['shotId']}-key-{int(time.time() * 1000)}.png", frame,
                            role="keyframe", slot=f"shot:{shot['shotId']}", meta=meta)
     # Only attach the frame if the shot was not edited while composing (a queued job will redo it otherwise).
     now = db["shots"].find_one({"_id": shot["_id"]}) or {}
-    _, _, _, table2, sources2, _ = build_scene(db, storage, cfg, now) if now else (None,) * 6
-    current = bool(now) and inputs_hash(now, sources2, table2, accent) == h
+    _, _, _, table2, sources2, _, ref2 = build_scene(db, storage, cfg, now) if now else (None,) * 7
+    current = bool(now) and inputs_hash(now, sources2, table2, accent, ref2) == h
     if current:
         db["shots"].update_one({"_id": shot["_id"]}, {"$set": {"frameAssetId": aid, "stale": False}})
     for w in warnings:
@@ -212,7 +224,8 @@ def media_storyboard_sheet(payload: dict, ctx) -> dict:
             d.text((x + 8, y + 6), "STALE", fill=ACCENT, font=font(14, True))
         speakers = sorted({lines[l]["speakerId"] for l in s.get("lineIds", []) if l in lines})
         dur = s.get("durationSec")
-        cap = f"{s['shotId']} · {s.get('purpose')} · {s.get('mood')} · {', '.join(speakers) or 'no line'} · {(dur if dur is not None else s.get('plannedSeconds') or 0):.1f} s{'' if dur is not None else ' est.'}"
+        push = f" · push→{s.get('shotSize')}" if s.get("shotSize") != "wide" and (s.get("camera") or {}).get("move") == "push-in" else ""
+        cap = f"{s['shotId']} · {s.get('purpose')} · {s.get('mood')}{push} · {', '.join(speakers) or 'no line'} · {(dur if dur is not None else s.get('plannedSeconds') or 0):.1f} s{'' if dur is not None else ' est.'}"
         d.text((x, y + TH + 4), cap, fill=INK, font=font(14, True))
         text = " / ".join(lines[l]["text"] for l in s.get("lineIds", []) if l in lines)
         if text:

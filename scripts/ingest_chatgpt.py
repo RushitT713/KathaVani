@@ -9,9 +9,11 @@ worker code the running `npm run dev` loaded):
     frames stays in use (the old assets stay in each slot's candidates as history; nothing is deleted)
   - props:  prop-banyan -> banyan_tree, prop-bride -> bride_dummy, prop-bride-fallen -> bride_fallen,
             prop-watermelons -> watermelon_patch (white-only now: the accent-colour exception is dropped)
-  - plates: plate-river -> river_bank, plate-field -> melon_field, plate-path -> banyan_spot
+  - plates: set-river -> river_bank, set-field -> melon_field, set-banyan -> banyan_spot (16:9 scenes with the sun, clouds,
+            hills, deer and banyan painted in: Location.painted lists what is never placed on top)
   - runs the worker steps (cut-out keyed on the red wall, plate split + ground line + band)
-  - sky sprites (prop-sun, prop-bird_a/_b) -> assets/sky/, hero-*.png -> assets/hero/
+  - sprites (prop-sun, prop-bird_a/_b, sprite-cloud, sprite-deer_a/_b, sprite-fish_a/_b) -> assets/sky/, hero-*.png -> assets/hero/
+  --only characters,props,plates,sky,hero   run just those parts (a re-run must not un-approve what you approved)
   - updates the Warli StylePreset palette + character frame to the red wall
 Every uploaded slot is left UNAPPROVED and G3 is revoked: approve in the UI.
 """
@@ -45,9 +47,15 @@ DEFAULT_ID = "6b02c9a9dc69f902481a73b7"
 PAIRS = {"talk", "walk", "swim", "run", "laugh", "bite"}
 SINGLES = {"scared", "happy", "sad", "angry", "sit", "caught", "eat"}
 PROPS = {"prop-banyan": "banyan_tree", "prop-bride": "bride_dummy", "prop-bride-fallen": "bride_fallen", "prop-watermelons": "watermelon_patch"}
-PLATES = {"plate-river": "river_bank", "plate-field": "melon_field", "plate-path": "banyan_spot"}
+# 2026-11-23 (second set): full 16:9 scenes with the sun, clouds, hills and landmarks painted in (they replace plate-*.png)
+PLATES = {"set-river": "river_bank", "set-field": "melon_field", "set-banyan": "banyan_spot"}
+# What each set already paints: the compositor never places that prop on top, M4 places no sprite of that kind (Location.painted)
+PAINTED = {"river_bank": ["sun", "cloud"], "melon_field": ["sun", "cloud"], "banyan_spot": ["banyan_tree", "sun", "cloud", "deer"]}
+BANDS = {"banyan_spot": "river"}  # the banyan set has a river band under its ground line (the old plate-path had dots)
 CHARACTERS = ("jackal", "crocodile")
-SKY = {"prop-sun": "sun", "prop-bird_a": "bird_a", "prop-bird_b": "bird_b"}
+SKY = {"prop-sun": "sun", "prop-bird_a": "bird_a", "prop-bird_b": "bird_b", "sprite-cloud": "cloud", "sprite-deer_a": "deer_a", "sprite-deer_b": "deer_b",
+       "sprite-fish_a": "fish_a", "sprite-fish_b": "fish_b"}
+SPRITE_KIND = {"sun": "sky", "bird": "sky", "cloud": "sky", "deer": "ground", "fish": "water"}
 HERO = {"hero-thumbnail": "thumbnail", "hero-title-bg": "title-bg", "hero-bride": "bride"}
 NEW_PALETTE = {"day": "#9D1100", "drama": "#56150D", "night": "#1F3557"}
 
@@ -149,7 +157,10 @@ class Ingest:
             if self.dry:
                 continue
             aid = self.upload(SRC / f"{stem}.png", ["plates"], key, "plate", f"loc:{key}:plate")
-            self.db["locations"].update_one({"_id": loc["_id"]}, {"$set": self.reset("plate", aid, outputs), "$push": {"plate.candidates": aid}})
+            sets = {**self.reset("plate", aid, outputs), "painted": PAINTED.get(key, [])}
+            if key in BANDS:
+                sets["band"] = BANDS[key]
+            self.db["locations"].update_one({"_id": loc["_id"]}, {"$set": sets, "$push": {"plate.candidates": aid}})
             ids.append(loc["_id"])
         return ids
 
@@ -187,28 +198,35 @@ class Ingest:
         print(f"  preset {preset['name']}: palette -> {NEW_PALETTE}; characterFrame {'updated' if 'characterFrame' in sets else 'kept (edited by hand)'}")
 
 
-def sky_and_hero(dry: bool) -> None:
+def sky_and_hero(dry: bool, sky: bool = True, hero: bool = True) -> None:
+    sky_dir, hero_dir = ROOT / "assets" / "sky", ROOT / "assets" / "hero"
+    if sky:
+        _sprites(dry, sky_dir)
+    if hero:
+        print("hero images:")
+        for stem, out in HERO.items():
+            print(f"  {stem}.png -> assets/hero/{out}.png")
+            if not dry:
+                hero_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(SRC / f"{stem}.png", hero_dir / f"{out}.png")
+
+
+def _sprites(dry: bool, sky_dir: Path) -> None:
     from PIL import Image
 
-    sky_dir, hero_dir = ROOT / "assets" / "sky", ROOT / "assets" / "hero"
-    print("sky sprites (white-only RGBA, wall keyed):")
+    print("sprites (white-only RGBA, wall keyed):")
     cuts = {out: brightness_cut(Image.open(SRC / f"{stem}.png").convert("RGB")) for stem, out in SKY.items()}
     boxes = {out: bbox(c) for out, (c, _) in cuts.items()}
-    boxes["bird_a"] = boxes["bird_b"] = union(boxes["bird_a"], boxes["bird_b"])  # the flap swaps a/b: one shared crop, no jitter
-    manifest = {"note": "Sprites for the procedural sky (M4). White paint, transparent background; birds flap by swapping bird_a/bird_b (same size). Source: assets/chatgpt/prop-*.png.", "sprites": {}}
+    for a in [o for o in boxes if o.endswith("_a") and o[:-2] + "_b" in boxes]:  # a/b pairs swap: one shared crop, no jitter
+        boxes[a] = boxes[a[:-2] + "_b"] = union(boxes[a], boxes[a[:-2] + "_b"])
+    manifest = {"note": "Sprites for M4 ambient motion. White paint, transparent background; birds flap, deer walk and fish swim by swapping a/b (same size). A sprite kind that a location paints into its set (Location.painted) is not placed there. Source: assets/chatgpt/.", "sprites": {}}
     for out, (cut, info) in cuts.items():
         crop = cut.crop(boxes[out])
         print(f"  {out}: {crop.size} key {info['key']}")
-        manifest["sprites"][out] = {"file": f"{out}.png", "size": list(crop.size), "source": f"assets/chatgpt/{next(k for k, v in SKY.items() if v == out)}.png", "wallKey": info["key"]}
+        manifest["sprites"][out] = {"file": f"{out}.png", "size": list(crop.size), "source": f"assets/chatgpt/{next(k for k, v in SKY.items() if v == out)}.png", "wallKey": info["key"], "kind": SPRITE_KIND[out.split("_")[0]]}
         if not dry:
             sky_dir.mkdir(parents=True, exist_ok=True)
             crop.save(sky_dir / f"{out}.png")
-    print("hero images:")
-    for stem, out in HERO.items():
-        print(f"  {stem}.png -> assets/hero/{out}.png")
-        if not dry:
-            hero_dir.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(SRC / f"{stem}.png", hero_dir / f"{out}.png")
     if not dry:
         (sky_dir / "sky.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
@@ -217,6 +235,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--id", default=DEFAULT_ID)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--only", default="characters,props,plates,sky,hero", help="comma list of parts to run")
     args = ap.parse_args()
     cfg = load_config()
     db = MongoClient(cfg.mongo_uri).get_default_database()
@@ -224,20 +243,28 @@ def main() -> None:
     if not db["projects"].find_one({"_id": pid}):
         raise SystemExit(f"project {args.id} not found")
     ing = Ingest(db, cfg, pid, args.dry_run)
+    parts = {x.strip() for x in args.only.split(",") if x.strip()}
+    if bad := parts - {"characters", "props", "plates", "sky", "hero"}:
+        raise SystemExit(f"unknown --only part(s): {sorted(bad)}")
     print(f"wall: day {NEW_PALETTE['day']} (DAY_WALL {DAY_WALL}), drama {NEW_PALETTE['drama']}, night {NEW_PALETTE['night']}")
-    print("characters:")
-    chars = ing.characters()
-    print("props:")
-    props = ing.props()
-    print("plates:")
-    locs = ing.plates()
-    if not args.dry_run:
+    chars, props, locs = [], [], []
+    if "characters" in parts:
+        print("characters:")
+        chars = ing.characters()
+    if "props" in parts:
+        print("props:")
+        props = ing.props()
+    if "plates" in parts:
+        print("plates:")
+        locs = ing.plates()
+    if not args.dry_run and (chars or props or locs):
         ing.revoke_g3()
         ing.run_worker_steps(chars, props, locs)
-    print("style preset:")
-    ing.style_preset()
-    sky_and_hero(args.dry_run)
-    print("done" + (" (dry run: nothing written)" if args.dry_run else ": everything is UNAPPROVED, G3 revoked. Approve in Cast & World."))
+    if parts & {"characters", "props", "plates"}:
+        print("style preset:")
+        ing.style_preset()
+    sky_and_hero(args.dry_run, "sky" in parts, "hero" in parts)
+    print("done" + (" (dry run: nothing written)" if args.dry_run else ": everything ingested is UNAPPROVED, G3 revoked. Approve in Cast & World."))
 
 
 if __name__ == "__main__":

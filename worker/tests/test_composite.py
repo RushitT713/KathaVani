@@ -25,7 +25,7 @@ def croc(w=300, h=60) -> Image.Image:
     return im
 
 
-def plate(w=2048, h=768, gl=500):
+def plate(w=2048, h=768, gl=538):
     paint = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     ImageDraw.Draw(paint).rectangle([0, gl, w, gl + 6], fill=PAINT)
     return {"paint": paint, "texture": Image.new("L", (w, h), 128), "groundY": gl}
@@ -217,3 +217,25 @@ def test_a_band_running_off_the_plate_only_uses_its_top_part():
     top, bot = info["camera"]["riverBand"]
     assert bot - top <= RIVER_USE * H + 1
     assert top < placement(info, "crocodile")["box"][3] < bot
+
+
+def test_one_scale_per_location_not_per_shot():
+    """The same character is the same size in a shot with a taller companion and in a shot alone (ref_tallest)."""
+    def jackal():
+        return Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center")
+
+    tall = Item(kind="cast", key="man", height_key="human", cut=figure(), ref_size=(100, 200), anchor="left")
+    _, alone = compose_frame(items=[jackal()], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=plate(), ref_tallest="human")
+    _, pair = compose_frame(items=[jackal(), tall], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=plate(), ref_tallest="human")
+    assert placement(alone, "jackal")["scale"] == placement(pair, "jackal")["scale"]
+    assert abs((placement(pair, "man")["box"][3] - placement(pair, "man")["box"][1]) - 0.20 * H) <= 2  # tallest of the location = 20 %
+
+
+def test_push_in_starts_wide_and_records_the_target():
+    it = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center")
+    _, start = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "push-in", "intensity": 1}, plate=plate())
+    assert start["camera"]["zoom"] == 1.0 and start["camera"]["push"] and abs(start["camera"]["zoomEnd"] - ZOOM["close"]) < 0.01
+    _, end = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "push-in", "intensity": 1}, plate=plate(), end_view=True)
+    assert abs(end["camera"]["zoom"] - ZOOM["close"]) < 0.01 and not end["camera"]["push"]
+    _, held = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "hold", "intensity": 1}, plate=plate())
+    assert abs(held["camera"]["zoom"] - ZOOM["close"]) < 0.01  # a hold keeps its size (the plan should not ask for it)

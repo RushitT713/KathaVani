@@ -24,6 +24,7 @@ const locationSchema = new mongoose.Schema(
     name: { type: String, default: '' },
     description: { type: String, default: '' },
     band: { type: String, enum: ['river', 'field', 'path'], required: true },
+    painted: { type: [String], default: [] }, // landmarks the plate already paints (banyan_tree, sun, cloud, deer): never placed on top
     requiredProps: { type: [String], default: [] }, // landmark props always on screen here (shot-plan check adds them)
     plate: { type: plateSchema, default: () => ({}) },
   },
