@@ -6,8 +6,6 @@ import { slotStatus } from './slotUtils'
 import PairFlip from './PairFlip'
 import VoiceBible from './VoiceBible'
 
-const PAIRS = ['talk', 'walk', 'swim', 'run']
-
 /** Character card (FR-15): locked description, sheet (2 seeds → pick), pose pairs with A/B flip, singles, voice. */
 export default function CharacterCard({ projectId, character: c, cast }) {
   const act = useCastAction(projectId)
@@ -18,7 +16,7 @@ export default function CharacterCard({ projectId, character: c, cast }) {
   const extra = (c.poses ?? []).map((p) => p.name).filter((n) => !frames.includes(n))
   const all = [...frames, ...extra]
   const pose = (n) => c.poses?.find((p) => p.name === n)
-  const pairs = PAIRS.filter((p) => all.includes(`${p}_a`) || all.includes(`${p}_b`))
+  const pairs = [...new Set(all.filter((n) => /_[ab]$/.test(n)).map((n) => n.slice(0, -2)))] // every pair the manifest needs (talk, walk, swim, run, laugh, bite…)
   const singles = all.filter((n) => !/_[ab]$/.test(n))
   const slotProps = (slot, label, value) => ({ projectId, slot, label, value, assets: cast.assets, job: cast.slotJobs?.[slot], item: itemOf(slot) })
   const approvedCount = items.filter((i) => i.status === 'approved').length
