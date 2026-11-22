@@ -113,12 +113,12 @@ test('voice batch refuses unapproved voices and names them', async () => {
 test('voice batch: one job per missing line; cache → no request; quota → pause, other lines defer without a request', async () => {
   await Character.updateMany({ projectId: pid }, { $set: { 'voice.approved': true } })
   await Settings.updateOne({ _id: SETTINGS_ID }, { $set: { 'narratorVoice.approved': true } })
-  const r = await api('POST', `/projects/${pid}/voices/generate`)
+  const r = await api('POST', `/projects/${pid}/voices/generate`, { mode: 'line' })
   assert.equal(r.status, 202)
   assert.deepEqual(r.json.lines, ['l1', 'l2', 'l3', 'l4', 'l99'])
   assert.equal(r.json.quota.rpd, 10)
   assert.equal(await Job.countDocuments({ type: 'voice.line', projectId: pid }), 5)
-  const again = await api('POST', `/projects/${pid}/voices/generate`)
+  const again = await api('POST', `/projects/${pid}/voices/generate`, { mode: 'line' })
   assert.equal(await Job.countDocuments({ type: 'voice.line', projectId: pid }), 5) // deduped
   assert.equal(again.json.jobIds.length, 5)
 
@@ -190,4 +190,74 @@ test('regenerate with a note: the note joins the style, so the line needs one ne
   assert.equal(r.status, 202)
   assert.equal(r.json.lines.find((l) => l.id === 'l4').status, 'stale')
   assert.match(takeStyle({ style: 'X' }, { emotion: 'happy' }, 'slower'), /Note: slower\.$/)
+})
+
+// ── Grouped TTS (free tier 10 requests/day) ──────────────────────────────────────────────────────────────────────────
+import { planGroups, PAUSE_TAG } from '../src/lib/ttsGroups.js'
+import { ttsPayload } from '../src/providers/gemini.js'
+import { runVoiceGroup } from '../src/pipeline/voiceGroups.js'
+
+const st = (id, beatId, target, note = null) => ({ line: { id }, beatId, target, speakerId: target, audio: note ? { note } : null })
+
+test('planGroups: narrator ≤ 2 requests, one per dialogue beat (≤ 2 speakers), noted lines alone', () => {
+  const narr = Array.from({ length: 13 }, (_, i) => st(`n${i}`, `b${i % 4}`, 'narrator'))
+  const dlg = [st('d1', 'b1', 'jackal'), st('d2', 'b1', 'crocodile'), st('d3', 'b1', 'jackal'), st('d4', 'b2', 'jackal'), st('d5', 'b3', 'crocodile', 'slower'), st('d6', 'b3', 'jackal')]
+  const g = planGroups([...narr, ...dlg])
+  const narrGroups = g.filter((x) => x.speakerIds[0] === 'narrator')
+  assert.equal(narrGroups.length, 2)
+  assert.equal(narrGroups.reduce((n, x) => n + x.lineIds.length, 0), 13)
+  assert.deepEqual(g.find((x) => x.lineIds.includes('d1')), { kind: 'multi', lineIds: ['d1', 'd2', 'd3'], speakerIds: ['jackal', 'crocodile'] })
+  assert.equal(g.find((x) => x.lineIds.includes('d4')).kind, 'line') // a group of one = per-line request
+  assert.deepEqual(g.find((x) => x.lineIds.includes('d5')), { kind: 'line', lineIds: ['d5'], speakerIds: ['crocodile'] })
+  assert.equal(g.length, 2 + 1 + 1 + 1 + 1)
+  const three = planGroups([st('a', 'b', 'x'), st('b', 'b', 'y'), st('c', 'b', 'z'), st('d', 'b', 'z')])
+  assert.ok(three.every((x) => x.speakerIds.length <= 2))
+})
+
+test('ttsPayload: single = speech_config array, multi = {speakers}; one text item per turn with speaker + style', () => {
+  const single = ttsPayload({ turns: [{ text: 'a', style: 's1' }, { text: 'b', style: 's2' }], voice: 'Sulafat', model: 'm' })
+  assert.deepEqual(single.generation_config.speech_config, [{ voice: 'Sulafat' }])
+  assert.deepEqual(single.input[0].content[1], { type: 'text', text: 'b', annotations: [{ type: 'speech_metadata', style: 's2' }] })
+  const multi = ttsPayload({ turns: [{ text: 'a', style: 's', speaker: 'jackal' }], speakers: [{ speaker: 'jackal', voice: 'Puck' }, { speaker: 'crocodile', voice: 'Algenib' }], model: 'm' })
+  assert.deepEqual(multi.generation_config.speech_config, { speakers: [{ speaker: 'jackal', voice: 'Puck' }, { speaker: 'crocodile', voice: 'Algenib' }] })
+  assert.deepEqual(multi.input[0].content[0].annotations, [{ type: 'speech_metadata', style: 's', speaker: 'jackal' }])
+  assert.throws(() => ttsPayload({ turns: [], speakers: [{}, {}, {}] }), /at most 2 speakers/)
+})
+
+test('voice.group: one request for several lines → group take + audio.split with per-line hashes; batch regroups queued per-line jobs', async () => {
+  // fresh project state: drop takes of l3/l4 so they need audio again
+  await LineAudio.deleteMany({ projectId: pid, lineId: { $in: ['l3', 'l4'] } })
+  await Asset.deleteMany({ projectId: pid, role: 'line-raw' })
+  await Job.deleteMany({ projectId: pid })
+  await Job.create({ projectId: pid, type: 'voice.line', runner: 'node', payload: { projectId: pid, lineId: 'l3' } })
+  const r = await api('POST', `/projects/${pid}/voices/generate`)
+  assert.equal(r.status, 202)
+  assert.equal(r.json.mode, 'grouped')
+  const g = r.json.groups.find((x) => x.lineIds.includes('l3'))
+  assert.deepEqual(g, { kind: 'multi', lineIds: ['l3', 'l4'], speakerIds: ['crocodile', 'jackal'] })
+  assert.equal((await Job.findOne({ type: 'voice.line', 'payload.lineId': 'l3' }).lean()).status, 'cancelled')
+
+  let calls = 0
+  const turnsSeen = []
+  const fakeTurns = async ({ turns, speakers }) => {
+    calls++
+    turnsSeen.push({ turns, speakers })
+    return { wav, model: 't', voice: 'Algenib+Puck', ms: 1 }
+  }
+  const out = await runVoiceGroup({ projectId: pid, lineIds: ['l3', 'l4'] }, ctx, { ttsTurns: fakeTurns })
+  assert.equal(out.requests, 1)
+  assert.equal(calls, 1)
+  assert.deepEqual(turnsSeen[0].speakers.map((s) => s.speaker), ['crocodile', 'jackal'])
+  assert.ok(turnsSeen[0].turns[0].text.endsWith(PAUSE_TAG))
+  assert.ok(!turnsSeen[0].turns[1].text.endsWith(PAUSE_TAG))
+  assert.match(turnsSeen[0].turns[1].style, /Emotion for this line/)
+  const split = await Job.findOne({ type: 'audio.split' }).lean()
+  assert.deepEqual(split.payload.lines.map((l) => l.lineId), ['l3', 'l4'])
+  assert.ok(split.payload.lines.every((l) => /^[0-9a-f]{40}$/.test(l.hash) && l.expectSec > 0))
+  const group = await Asset.findById(split.payload.groupAssetId).lean()
+  assert.equal(group.role, 'group-raw')
+  assert.equal(group.provider, 'gemini')
+  const sb = (await api('GET', `/projects/${pid}/storyboard`)).json
+  assert.equal(sb.lines.find((l) => l.id === 'l3').job.type, 'audio.split')
+  assert.ok(sb.totals.ttsRequests >= 1)
 })

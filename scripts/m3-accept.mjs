@@ -3,7 +3,8 @@
 //   node scripts/m3-accept.mjs quota            lines needing audio, TTS requests left today, fits today?, schedule
 //   node scripts/m3-accept.mjs stage            M3 staging: s9 eat = jackal `sit` beside the watermelon patch
 //   node scripts/m3-accept.mjs frames [--all]   composite every missing/stale key frame (0 neurons) and print staging
-//   node scripts/m3-accept.mjs voices           start/resume the voice batch; waits until done or paused (rerun daily)
+//   node scripts/m3-accept.mjs voices [--per-line]  grouped TTS batch (several lines per request, split on silence;
+//                                               per-line fallback on mismatch); waits until done or paused
 //   node scripts/m3-accept.mjs status           lines + shots
 //   node scripts/m3-accept.mjs accept           (a) edit one line → only it is re-voiced, its shot's duration updates
 //                                               (b) change one shot's mood → frame recomposited, no image generation
@@ -81,7 +82,7 @@ function printQuota(v) {
   const q = v.quota
   console.log(`lines needing audio: ${v.totals.needAudio}/${v.totals.lines} (voiced ${v.totals.voiced}, processing ${v.totals.processing})`)
   console.log(`TTS ${q.model}: ${q.rpm} RPM / ${q.rpd} RPD (free tier per AI Studio); used since 00:00 PT: ${q.usedSincePacificMidnight}; left today: ${q.left}; resets ${ist(q.resetsAt)}${q.pausedUntil ? `; PAUSED until ${ist(q.pausedUntil)}` : ''}`)
-  console.log(q.fitsToday ? 'FITS today.' : `Does NOT fit today: ${v.totals.needAudio} lines need ~${q.daysNeeded} quota day(s) (${q.left} today, then ${q.rpd}/day after each 13:30 IST reset).`)
+  console.log(`grouped batch: ${v.totals.needAudio} line(s) in ~${q.needed} request(s) → ${q.fitsToday ? 'FITS today' : `does NOT fit today: ~${q.daysNeeded} quota day(s) (${q.left} left today, then ${q.rpd}/day after each 13:30 IST reset)`}`)
 }
 
 async function quota() {
@@ -122,12 +123,26 @@ async function frames() {
 async function voices() {
   const before = await sb()
   printQuota(before)
-  const r = await api('POST', `/projects/${PID}/voices/generate`)
-  console.log(`batch ${r.batchId}: ${r.lines.length} line(s) queued`)
+  const r = await api('POST', `/projects/${PID}/voices/generate`, args.includes('--per-line') ? { mode: 'line' } : undefined)
+  console.log(`batch ${r.batchId} (${r.mode}): ${r.lines.length} line(s) in ${r.groups.length} request(s) planned`)
+  for (const g of r.groups) console.log(`  ${g.kind.padEnd(6)} ${g.speakerIds.join('+').padEnd(20)} ${g.lineIds.join(',')}`)
+  const req0 = before.totals.ttsRequests
   const { done, paused } = await waitJobs(r.jobIds, 'voices', { allowPause: true, timeoutMs: 60 * 60_000 })
-  await drainPy('audio post')
+  await drainPy('audio post / split')
+  // a failed split queues per-line fallback jobs: wait for those too
+  for (let k = 0; k < 3; k++) {
+    const { jobs } = await api('GET', `/projects/${PID}/jobs`)
+    const fb = jobs.filter((j) => j.type === 'voice.line' && ['queued', 'running'].includes(j.status) && !j.pausedUntil).map((j) => j._id)
+    if (!fb.length) break
+    console.log(`  ${fb.length} per-line fallback job(s) after a split mismatch`)
+    await waitJobs(fb, 'fallback', { allowPause: true })
+    await drainPy('fallback post')
+  }
   const v = await sb()
-  for (const j of done) console.log(`  ${j.status.padEnd(6)} ${j.payload.lineId.padEnd(4)} ${j.result ? `${j.result.requests} request(s)` : j.error?.message}`)
+  for (const j of done) console.log(`  ${j.status.padEnd(6)} ${(j.payload.lineId ?? j.payload.lineIds.join(',')).padEnd(24)} ${j.result ? `${j.result.requests} request(s)` : j.error?.message}`)
+  const splits = (await api('GET', `/projects/${PID}/jobs`)).jobs.filter((j) => j.type === 'audio.split' && j.result)
+  for (const j of splits.slice(0, r.groups.length)) console.log(`  split ${j.result.split ? 'OK  ' : 'FAIL'} ${j.payload.lines.map((l) => l.lineId).join(',')} ${j.result.split ? `ratios ${j.result.info.ratios.join(' ')}` : `→ per-line fallback (${j.result.reason})`}`)
+  console.log(`requests used this run: ${v.totals.ttsRequests - req0} for ${v.totals.voiced - before.totals.voiced} line(s) voiced; project total ${v.totals.ttsRequests} request(s) for ${v.totals.voiced}/${v.totals.lines} lines`)
   console.log(`voiced ${v.totals.voiced}/${v.totals.lines}, ${v.totals.voiceSec} s of speech${paused ? `; ${paused} line(s) PAUSED until ${ist(v.quota.pausedUntil ?? v.lines.find((l) => l.job?.pausedUntil)?.job.pausedUntil)} — they resume by themselves; rerun this phase after that to see the result` : ''}`)
   await record({ phase: 'voices', batchId: r.batchId, queued: r.lines, done: done.map((j) => ({ lineId: j.payload.lineId, status: j.status, requests: j.result?.requests })), paused, totals: v.totals })
 }
@@ -183,7 +198,7 @@ async function accept() {
   await api('PATCH', `/projects/${PID}/screenplay`, spBody)
   await api('POST', `/projects/${PID}/gates/g2/approve`)
   const batch = await api('POST', `/projects/${PID}/voices/generate`)
-  ok('only the edited line is queued', batch.lines.length === 1 && batch.lines[0] === target, batch.lines.join(','))
+  ok('only the edited line is queued (alone)', batch.lines.length === 1 && batch.lines[0] === target, `${batch.lines.join(',')} in ${batch.groups.length} request(s)`)
   const w = await waitJobs(batch.jobIds, 'edited line', { allowPause: true })
   if (w.paused) {
     console.log('Paused by the TTS quota: rerun `accept` after the reset to finish check (a).')

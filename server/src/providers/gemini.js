@@ -156,18 +156,38 @@ export function extractAudio(body) {
 }
 
 /**
- * Single-speaker TTS. Returns a WAV buffer (24 kHz mono s16le).
- * @param {{text:string, voice:string, style?:string, model?:string, fetchFn?:typeof fetch}} opts
+ * TTS for one or more turns (docs checked 2026-11-22, Interactions API): each turn is its own text item with a
+ * speech_metadata annotation {style, speaker?}. One voice → speech_config is an ARRAY [{voice}]; two speakers →
+ * an OBJECT {speakers:[{speaker, voice}]} (max 2 prebuilt voices). The transcript is verbatim; pauses use inline
+ * tags such as <short pause>. Returns a WAV buffer (24 kHz mono s16le).
+ * @param {{turns:{text:string, style?:string, speaker?:string}[], voice?:string, speakers?:{speaker:string, voice:string}[], model?:string, fetchFn?:typeof fetch}} opts
  */
-export async function tts({ text, voice, style, model = config.GEMINI_TTS_MODEL, fetchFn = fetch }) {
-  const key = apiKey()
-  const payload = {
+export function ttsPayload({ turns, voice, speakers, model = config.GEMINI_TTS_MODEL }) {
+  const multi = Boolean(speakers?.length)
+  if (multi && speakers.length > 2) throw new ProviderError(PROVIDER, 'bad_request', 'Gemini TTS supports at most 2 speakers per request')
+  return {
     model,
-    input: [{ type: 'user_input', content: [{ type: 'text', text, ...(style ? { annotations: [{ type: 'speech_metadata', style }] } : {}) }] }],
+    input: [{
+      type: 'user_input',
+      content: turns.map((t) => {
+        const meta = { ...(t.style ? { style: t.style } : {}), ...(multi && t.speaker ? { speaker: t.speaker } : {}) }
+        return { type: 'text', text: t.text, ...(Object.keys(meta).length ? { annotations: [{ type: 'speech_metadata', ...meta }] } : {}) }
+      }),
+    }],
     response_format: { type: 'audio' },
-    generation_config: { speech_config: [{ voice }] },
+    generation_config: { speech_config: multi ? { speakers } : [{ voice }] },
     store: false,
   }
+}
+
+/** Single-speaker, single-line TTS (one turn). */
+export function tts({ text, voice, style, model = config.GEMINI_TTS_MODEL, fetchFn = fetch }) {
+  return ttsTurns({ turns: [{ text, style }], voice, model, fetchFn })
+}
+
+export async function ttsTurns({ turns, voice, speakers, model = config.GEMINI_TTS_MODEL, fetchFn = fetch }) {
+  const key = apiKey()
+  const payload = ttsPayload({ turns, voice, speakers, model })
   const started = Date.now()
   const body = await withRetry(
     async () => {
@@ -199,5 +219,5 @@ export async function tts({ text, voice, style, model = config.GEMINI_TTS_MODEL,
   )
   const wav = extractAudio(body)
   if (!wav) throw new ProviderError(PROVIDER, 'invalid_output', 'No audio returned by the model')
-  return { wav, model, voice, ms: Date.now() - started }
+  return { wav, model, voice: voice ?? speakers?.map((x) => x.voice).join('+'), ms: Date.now() - started }
 }

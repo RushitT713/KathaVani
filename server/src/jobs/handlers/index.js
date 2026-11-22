@@ -6,6 +6,7 @@ import { runShotPlan } from '../../pipeline/shotplan.js'
 import { runImageGenerate } from '../../pipeline/images.js'
 import { runAudition } from '../../pipeline/voice.js'
 import { runVoiceLine } from '../../pipeline/voiceLines.js'
+import { runVoiceGroup } from '../../pipeline/voiceGroups.js'
 
 export const handlers = {
   'dev.echo': devEcho,
@@ -18,4 +19,5 @@ export const handlers = {
   'image.generate': (payload, ctx) => runImageGenerate(payload, ctx),
   'voice.audition': (payload, ctx) => runAudition(payload, ctx),
   'voice.line': (payload, ctx) => runVoiceLine(payload, ctx),
+  'voice.group': (payload, ctx) => runVoiceGroup(payload, ctx),
 }

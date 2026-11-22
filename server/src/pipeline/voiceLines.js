@@ -34,6 +34,25 @@ export async function setTtsPause(until) {
   await Settings.updateOne({ _id: SETTINGS_ID }, { $set: { 'providerPause.geminiTts': until } }, { upsert: true })
 }
 
+/**
+ * Run one TTS request under the shared daily-quota pause: defers (no request) while a pause is active; the first
+ * daily 429 sets the pause until 00:00 Pacific and defers this job too.
+ */
+export async function withQuotaPause(call) {
+  const paused = await ttsPause()
+  if (paused) throw pauseError(paused, 'set by an earlier request')
+  try {
+    return await call()
+  } catch (e) {
+    if (e instanceof ProviderError && e.code === 'quota_exhausted') {
+      const until = new Date(Date.now() + msUntilNextPacificMidnight())
+      await setTtsPause(until)
+      throw pauseError(until, e.message.slice(0, 120))
+    }
+    throw e
+  }
+}
+
 /** Queue the py post-processing for a raw take. */
 export function enqueuePost(projectId, lineId, rawAssetId, hash) {
   return queue.enqueue({ type: 'audio.post', runner: 'py', projectId, payload: { projectId: String(projectId), lineId, rawAssetId: String(rawAssetId), hash }, maxAttempts: 2 })
@@ -68,21 +87,9 @@ export async function runVoiceLine({ projectId, lineId, batchId = null }, ctx, d
   let raw = await Asset.findOne({ projectId, role: 'line-raw', hash: spec.hash }).sort({ createdAt: -1 }).lean()
   let requests = 0
   if (!raw) {
-    const paused = await ttsPause()
-    if (paused) throw pauseError(paused, 'set by an earlier line')
     await ctx.progress(20, `${lineId}: ${spec.voiceName} speaking`)
-    let out
-    try {
-      requests = 1
-      out = await speak({ text: line.text, voice: spec.voiceName, style: spec.style, model })
-    } catch (e) {
-      if (e instanceof ProviderError && e.code === 'quota_exhausted') {
-        const until = new Date(Date.now() + msUntilNextPacificMidnight())
-        await setTtsPause(until)
-        throw pauseError(until, e.message.slice(0, 120))
-      }
-      throw e
-    }
+    requests = 1
+    const out = await withQuotaPause(() => speak({ text: line.text, voice: spec.voiceName, style: spec.style, model }))
     const file = await writeProjectFile(projectId, ['audio', 'lines', 'raw'], `${lineId}-${spec.hash.slice(0, 8)}-${Date.now()}.wav`, out.wav)
     raw = await Asset.create({
       projectId, kind: 'audio', role: 'line-raw', path: file.rel, mime: 'audio/wav', provider: 'gemini', model: out.model,

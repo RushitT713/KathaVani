@@ -127,3 +127,92 @@ def process_line(ffmpeg: str, src: Path, tmp_dir: Path) -> tuple[bytes, dict]:
         "rms": rms_envelope(y),
     }
     return wav_bytes(y), info
+
+
+# ── Group takes (several lines in one TTS request) ──────────────────────────────────────────────────────────────────
+MIN_GAP_MS = 200  # candidate cut: a silent run at least this long between lines
+PLAUSIBLE = (0.45, 2.2)  # a segment's speech / the line's expected seconds must fall in this range
+
+
+def silent_runs(x: np.ndarray, sr: int = SR, min_gap_ms: int = MIN_GAP_MS) -> tuple[list[tuple[int, int]], tuple[int, int] | None]:
+    """Silent runs (sample start, end) of at least min_gap_ms strictly inside the speech, and the speech span.
+    Silence = window RMS below max(-48 dBFS, loudest window - 40 dB)."""
+    win = max(1, sr * WIN_MS // 1000)
+    n = len(x) // win
+    if n == 0:
+        return [], None
+    rms = np.sqrt((x[: n * win].reshape(n, win) ** 2).mean(axis=1))
+    db = 20 * np.log10(np.maximum(rms, 1e-9))
+    silent = db < max(SILENCE_DB, float(db.max()) - 40)
+    loud = np.nonzero(~silent)[0]
+    if not loud.size:
+        return [], None
+    first, last = int(loud[0]), int(loud[-1])
+    runs, start = [], None
+    for i in range(first, last + 1):
+        if silent[i] and start is None:
+            start = i
+        elif not silent[i] and start is not None:
+            if (i - start) * WIN_MS >= min_gap_ms:
+                runs.append((start * win, i * win))
+            start = None
+    return runs, (first * win, (last + 1) * win)
+
+
+def plan_cuts(x: np.ndarray, expect: list[float], sr: int = SR) -> tuple[list[tuple[int, int]] | None, dict]:
+    """Choose len(expect)-1 silent runs as cuts so every segment's speech length best matches its line's expected
+    seconds (DP over candidate gaps; longer gaps are preferred). Returns ([(start, end)] per line, info) or
+    (None, info) when the take can't be split plausibly (too few gaps, or a segment out of PLAUSIBLE)."""
+    n = len(expect)
+    runs, span = silent_runs(x, sr)
+    info = {"lines": n, "gaps": len(runs), "gapMs": [round((b - a) * 1000 / sr) for a, b in runs]}
+    if span is None:
+        return None, {**info, "reason": "silent take"}
+    if n == 1:
+        return [(0, len(x))], info
+    if len(runs) < n - 1:
+        return None, {**info, "reason": f"{len(runs)} pause(s) found for {n} lines"}
+    s0, s1 = span
+    bounds = [(s0, s0)] + runs + [(s1, s1)]  # virtual gaps at the speech edges
+    m = len(bounds)
+
+    def seg_cost(i: int, j: int, k: int) -> float:
+        d = (bounds[j][0] - bounds[i][1]) / sr  # speech between gap i's end and gap j's start
+        if d <= 0:
+            return float("inf")
+        c = float(np.log(d / max(expect[k], 0.3)) ** 2)
+        if j < m - 1:  # reward a long pause at the cut
+            c -= 0.3 * float(np.log((bounds[j][1] - bounds[j][0]) / (sr * MIN_GAP_MS / 1000)))
+        return c
+
+    INF = float("inf")
+    dp = [[INF] * m for _ in range(n)]
+    back = [[-1] * m for _ in range(n)]
+    for j in range(1, m):
+        dp[0][j] = seg_cost(0, j, 0)
+    for k in range(1, n):
+        for j in range(k + 1, m):
+            for i in range(k, j):
+                if dp[k - 1][i] < INF:
+                    c = dp[k - 1][i] + seg_cost(i, j, k)
+                    if c < dp[k][j]:
+                        dp[k][j], back[k][j] = c, i
+    if dp[n - 1][m - 1] == INF:
+        return None, {**info, "reason": "no consistent split"}
+    cuts, j = [], m - 1
+    for k in range(n - 1, 0, -1):
+        j = back[k][j]
+        cuts.append(j)
+    cuts.reverse()
+    edges = [0] + [(bounds[c][0] + bounds[c][1]) // 2 for c in cuts] + [len(x)]
+    speech = []
+    prev = 0
+    for c in cuts + [m - 1]:
+        speech.append(round((bounds[c][0] - bounds[prev][1]) / sr, 2))
+        prev = c
+    ratios = [round(d / max(e, 0.3), 2) for d, e in zip(speech, expect)]
+    info.update({"speechSec": speech, "expectSec": expect, "ratios": ratios, "cutGapMs": [round((bounds[c][1] - bounds[c][0]) * 1000 / sr) for c in cuts]})
+    bad = [i for i, r in enumerate(ratios) if not PLAUSIBLE[0] <= r <= PLAUSIBLE[1]]
+    if bad:
+        return None, {**info, "reason": f"segment(s) {bad} implausible for their text (ratios {ratios})"}
+    return [(edges[i], edges[i + 1]) for i in range(n)], info

@@ -22,7 +22,7 @@ function VoiceBar({ projectId, sb }) {
     <div className="card sb-bar">
       <div className="row wrap">
         <span className="label">Voices</span>
-        <span className="mono">{t.voiced}/{t.lines} lines voiced · {t.voiceSec.toFixed(1)} s of speech</span>
+        <span className="mono">{t.voiced}/{t.lines} lines voiced · {t.voiceSec.toFixed(1)} s of speech · {t.ttsRequests} TTS request{t.ttsRequests === 1 ? '' : 's'} used</span>
         <div className="bar sb-progress" aria-hidden="true"><i style={{ width: `${(t.voiced / Math.max(1, t.lines)) * 100}%` }} /></div>
         <span className="header-spacer" />
         <button className="btn sm" disabled={blocked || act.isPending || t.needAudio === 0} title={blocked ? 'Approve every voice first' : undefined}
@@ -31,8 +31,8 @@ function VoiceBar({ projectId, sb }) {
         </button>
       </div>
       <p className="small muted">
-        Gemini TTS {q.model}: {q.left}/{q.rpd} requests left today ({q.rpm}/min), resets {time(q.resetsAt)}.
-        {t.needAudio > 0 && (q.fitsToday ? ' The remaining lines fit today.' : ` The remaining ${t.needAudio} lines need about ${q.daysNeeded} quota day(s); the batch pauses and resumes by itself.`)}
+        Gemini TTS {q.model}: {q.left}/{q.rpd} requests left today ({q.rpm}/min), resets {time(q.resetsAt)}. Lines are batched: narrator lines in up to 2 requests, each dialogue beat in one (split on silence; per-line retry if a split doesn't fit).
+        {t.needAudio > 0 && ` ${t.needAudio} line(s) still to voice; the batch pauses at the daily limit and resumes by itself.`}
       </p>
       {paused && <div className="note warn small" role="status"><b>Paused until {time(paused)}</b> (Gemini daily limit). {queued} line job(s) waiting; they resume automatically. To go faster, upload recordings for single lines in the shot drawer.</div>}
       {blocked && (

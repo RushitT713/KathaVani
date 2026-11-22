@@ -113,3 +113,15 @@ def requeue_stale(jobs: Collection, runner: str, stale_after: timedelta = STALE_
         {"$set": {"status": "queued", "runAfter": t, "claimedBy": None, "updatedAt": t}, "$push": {"log": _log("warn", "re-queued after stale heartbeat")}},
     )
     return res.modified_count
+
+
+def enqueue(jobs: Collection, *, type: str, runner: str, payload: dict, project_id=None, priority: int = 0, max_attempts: int = 3) -> Any:
+    """Insert a job (same fields and defaults as server/src/models/Job.js + jobs/queue.js enqueue)."""
+    t = now()
+    doc = {
+        "projectId": project_id, "type": type, "runner": runner, "status": "queued", "priority": priority, "payload": payload,
+        "result": None, "progress": 0, "log": [], "attempts": 0, "maxAttempts": max_attempts, "error": None, "runAfter": t,
+        "cancelRequested": False, "claimedBy": None, "pausedUntil": None, "heartbeatAt": None, "startedAt": None, "finishedAt": None,
+        "createdAt": t, "updatedAt": t,
+    }
+    return jobs.insert_one(doc).inserted_id

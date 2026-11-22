@@ -97,7 +97,7 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 **M3 run 2026-11-22 — in progress, NOT accepted yet** (`node scripts/m3-accept.mjs quota | stage | frames | voices | status | accept | report`; ledger `storage/projects/<id>/review/m3-ledger.json`). Boxes stay unticked until `accept` passes.
 - ✅ Built: voice batch (`voice.line`, cached by hash, pauses on the daily 429 and resumes at 00:00 PT without spending requests), audio post (`audio.post`: −48 dBFS trim, two-pass loudnorm −16 LUFS, 24 fps RMS), FR-23 durations, compositor (`media.keyframe`), Storyboard grid + shot drawer + animatic, G4 dry run. Tests: server 106/106, worker 46/46, client build + lint clean, smoke passed.
 - ✅ 30/30 key frames composited (0 neurons), caught/ride/eat staging applied; sheet `review/m3-storyboard.png`.
-- ⏳ Voices 9/33 (TTS free tier 10 RPD, confirmed by Google's 429). 24 lines paused → resume 23 Nov 13:32 IST (10), 24 Nov (10), 25 Nov (4). Then `accept` (needs 1 more request) and `report`.
+- ⏳ Voices 9/33 (TTS free tier 10 RPD, confirmed by Google's 429; run 1 was one request per line). Grouped TTS added: the remaining 24 lines plan to 6 requests → run `node scripts/m3-accept.mjs voices` after 23 Nov 13:30 IST, then `accept` (1 more request) and `report`.
 
 ---
 

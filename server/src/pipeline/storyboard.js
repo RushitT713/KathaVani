@@ -11,6 +11,7 @@ import * as queue from '../jobs/queue.js'
 import { assetUrl } from '../lib/assetStore.js'
 import { lineOffsets, shotDuration } from '../lib/durations.js'
 import { fitPace, lineStates, speakerVoices, unapprovedVoices } from '../lib/lineVoice.js'
+import { planGroups } from '../lib/ttsGroups.js'
 import { WORDS_PER_SEC, SEC_PER_LINE } from '../lib/textMetrics.js'
 import { lastPacificMidnight, msUntilNextPacificMidnight } from '../providers/http.js'
 import { ttsPause } from './voiceLines.js'
@@ -27,7 +28,8 @@ export async function ttsQuota(needed = 0) {
   return {
     model: config.GEMINI_TTS_MODEL, rpm: config.GEMINI_TTS_RPM, rpd, usedSincePacificMidnight: used, left, needed,
     fitsToday: !paused && needed <= left, pausedUntil: paused, resetsAt: new Date(Date.now() + msUntilNextPacificMidnight() - 120_000),
-    daysNeeded: needed <= left ? (needed ? 1 : 0) : 1 + Math.ceil((needed - left) / rpd),
+    // quota days incl. today (only when requests are left today)
+    daysNeeded: !needed ? 0 : needed <= left ? 1 : (left > 0 ? 1 : 0) + Math.ceil((needed - left) / rpd),
   }
 }
 
@@ -51,7 +53,7 @@ export async function loadStoryboard(project) {
     getSettings(),
     LineAudio.find({ projectId: project._id }).lean(),
     Shot.find({ projectId: project._id, archived: false }).sort({ order: 1 }).lean(),
-    Job.find({ projectId: project._id, status: { $in: queue.ACTIVE_STATUSES }, type: { $in: ['voice.line', 'audio.post', 'media.keyframe', 'media.storyboard_sheet'] } }, { type: 1, status: 1, payload: 1, pausedUntil: 1, progress: 1, error: 1 }).lean(),
+    Job.find({ projectId: project._id, status: { $in: queue.ACTIVE_STATUSES }, type: { $in: ['voice.line', 'voice.group', 'audio.post', 'audio.split', 'media.keyframe', 'media.storyboard_sheet'] } }, { type: 1, status: 1, payload: 1, pausedUntil: 1, progress: 1, error: 1 }).lean(),
   ])
   const voices = speakerVoices(project.screenplay, characters, settings)
   const states = lineStates(project.screenplay, voices, audios, model)
@@ -59,7 +61,10 @@ export async function loadStoryboard(project) {
   const lineJobs = {}
   const frameJobs = {}
   for (const j of activeJobs) {
-    if (j.payload?.lineId) lineJobs[j.payload.lineId] = { _id: j._id, type: j.type, status: j.status, pausedUntil: j.pausedUntil, error: j.error?.message ?? null }
+    const info = { _id: j._id, type: j.type, status: j.status, pausedUntil: j.pausedUntil, error: j.error?.message ?? null }
+    if (j.payload?.lineId) lineJobs[j.payload.lineId] = info
+    for (const id of j.payload?.lineIds ?? []) lineJobs[id] = info
+    for (const l of j.payload?.lines ?? []) lineJobs[l.lineId] = info
     if (j.type === 'media.keyframe' && j.payload?.shotId) frameJobs[j.payload.shotId] = { _id: j._id, status: j.status }
   }
 
@@ -90,7 +95,11 @@ export async function loadStoryboard(project) {
   })
   if (writes.length) await Shot.bulkWrite(writes)
 
-  const needed = states.filter((s) => s.status === 'missing' || s.status === 'stale').length
+  const todo = states.filter((s) => s.status === 'missing' || s.status === 'stale')
+  const needed = todo.length
+  const requestsNeeded = planGroups(todo).length // grouped batch: requests, not lines
+  // Requests vs lines: every Gemini audio asset of the project is one request (line takes or grouped takes).
+  const ttsRequests = await Asset.countDocuments({ projectId: project._id, provider: 'gemini', role: { $in: ['line-raw', 'group-raw'] } })
   const fit = await recalibrate(states)
   const pace = paceInUse(await getSettings())
   const voiceSec = [...lineDur.values()].reduce((a, b) => a + b, 0)
@@ -102,13 +111,13 @@ export async function loadStoryboard(project) {
     unapprovedVoices: unapprovedVoices(project.screenplay, voices),
     totals: {
       lines: states.length, voiced: lineDur.size, needAudio: needed, processing: states.filter((s) => s.status === 'processing').length,
-      voiceSec: r1(voiceSec), videoSec: r1(shotViews.reduce((a, s) => a + s.seconds, 0)), videoEstimated: shotViews.some((s) => s.estimated),
+      voiceSec: r1(voiceSec), ttsRequests, videoSec: r1(shotViews.reduce((a, s) => a + s.seconds, 0)), videoEstimated: shotViews.some((s) => s.estimated),
       frames: shotViews.filter((s) => s.frameUrl && !s.stale).length, shots: shotViews.length, approvedShots: shotViews.filter((s) => s.approved).length,
       estSecondsBefore: project.screenplay?.estSeconds ?? null,
       estSecondsCalibrated: fit ? Math.round(words / fit.wordsPerSec + states.length * fit.secPerLine) : null,
     },
     calibration: fit, pace,
-    quota: await ttsQuota(needed),
+    quota: { ...(await ttsQuota(requestsNeeded)), linesNeeded: needed },
   }
 }
 

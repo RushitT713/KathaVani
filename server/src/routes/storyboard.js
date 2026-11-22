@@ -16,6 +16,7 @@ import { LineAudio } from '../models/LineAudio.js'
 import { Shot } from '../models/Shot.js'
 import * as queue from '../jobs/queue.js'
 import { allLines } from '../lib/textMetrics.js'
+import { planGroups } from '../lib/ttsGroups.js'
 import { sha1, writeProjectFile } from '../lib/assetStore.js'
 import { enqueueKeyframe, loadStoryboard } from '../pipeline/storyboard.js'
 import { enqueuePost } from '../pipeline/voiceLines.js'
@@ -64,8 +65,26 @@ storyboardRouter.post('/projects/:id/voices/generate', async (req, res) => {
   const todo = view.lines.filter((l) => l.status === 'missing' || l.status === 'stale')
   const batchId = randomUUID()
   const jobs = []
-  for (const l of todo) jobs.push(await enqueueLine(project._id, l.id, batchId))
-  res.status(202).json({ batchId, jobIds: jobs.map((j) => j._id), lines: todo.map((l) => l.id), quota: view.quota })
+  const mode = req.body?.mode === 'line' ? 'line' : 'grouped'
+  if (mode === 'line') {
+    for (const l of todo) jobs.push(await enqueueLine(project._id, l.id, batchId))
+    return res.status(202).json({ batchId, mode, jobIds: jobs.map((j) => j._id), lines: todo.map((l) => l.id), groups: todo.map((l) => ({ kind: 'line', lineIds: [l.id] })), quota: view.quota })
+  }
+  // Grouped (default): lines already in an active group job are left alone; queued per-line jobs (not started) for
+  // lines that now go into a group are cancelled so they don't spend one request each.
+  const busy = new Set((await Job.find({ projectId: project._id, type: 'voice.group', status: { $in: queue.ACTIVE_STATUSES }, cancelRequested: { $ne: true } }, { payload: 1 }).lean()).flatMap((j) => j.payload.lineIds))
+  const states = view.lines.filter((l) => (l.status === 'missing' || l.status === 'stale') && !busy.has(l.id))
+    .map((l) => ({ line: { id: l.id }, beatId: l.beatId, target: l.target, speakerId: l.speakerId, audio: l.note ? { note: l.note } : null }))
+  const groups = planGroups(states)
+  for (const g of groups) {
+    if (g.kind === 'line') {
+      jobs.push(await enqueueLine(project._id, g.lineIds[0], batchId))
+      continue
+    }
+    await Job.updateMany({ projectId: project._id, type: 'voice.line', status: 'queued', 'payload.lineId': { $in: g.lineIds } }, { $set: { status: 'cancelled', finishedAt: new Date(), error: { code: 'regrouped', message: 'Replaced by a grouped TTS request' } } })
+    jobs.push(await queue.enqueue({ type: 'voice.group', runner: 'node', projectId: project._id, payload: { projectId: String(project._id), lineIds: g.lineIds, batchId }, maxAttempts: 3 }))
+  }
+  res.status(202).json({ batchId, mode, jobIds: jobs.map((j) => j._id), lines: groups.flatMap((g) => g.lineIds), groups, requestsPlanned: groups.length, quota: view.quota })
 })
 
 const NoteBody = z.object({ note: z.string().trim().max(300).nullable().optional() }).strict()

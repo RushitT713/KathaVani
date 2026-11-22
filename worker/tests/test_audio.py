@@ -98,3 +98,87 @@ def test_audio_post_task_guards_newer_take(jobs, tmp_path):
     assert abs(la["durationSec"] - asset["durationSec"]) < 1e-6
     assert len(la["rms"]) == math.ceil(la["durationSec"] * FPS)
     assert (tmp_path / asset["path"]).is_file()
+
+
+# ── grouped takes ───────────────────────────────────────────────────────────────────────────────────────────────────
+from kv_worker.media.audio import plan_cuts  # noqa: E402
+from kv_worker.tasks.audio import audio_split  # noqa: E402
+
+
+def phrase(parts, gap=0.25, amp=0.3):
+    """A 'line': tone bursts with short intra-line pauses (commas)."""
+    out = []
+    for i, p in enumerate(parts):
+        if i:
+            out.append(np.zeros(int(gap * SR), np.float32))
+        out.append(tone(p, amp, 180 + 40 * i))
+    return np.concatenate(out)
+
+
+def group_take(lines, between=0.6):
+    sil = np.zeros(int(between * SR), np.float32)
+    out = [np.zeros(int(0.3 * SR), np.float32)]
+    for i, l in enumerate(lines):
+        if i:
+            out.append(sil)
+        out.append(l)
+    out.append(np.zeros(int(0.3 * SR), np.float32))
+    return np.concatenate(out)
+
+
+def test_plan_cuts_matches_lines_despite_intra_line_pauses():
+    lines = [phrase([1.0, 1.2]), phrase([2.5]), phrase([0.8, 0.7, 0.9])]  # 2.45 s, 2.5 s, 2.9 s of speech
+    x = group_take(lines)
+    segs, info = plan_cuts(x, [2.4, 2.6, 3.0])
+    assert segs is not None, info
+    assert len(segs) == 3 and info["ratios"] and all(0.8 < r < 1.25 for r in info["ratios"])
+    starts = [a / SR for a, _ in segs]
+    assert abs(starts[1] - (0.3 + 2.45 + 0.3)) < 0.05  # cut in the middle of the first 0.6 s pause
+
+
+def test_plan_cuts_rejects_count_mismatch():
+    x = group_take([phrase([2.0]), phrase([2.0])])
+    segs, info = plan_cuts(x, [2.0, 2.0, 2.0])
+    assert segs is None and "pause" in info["reason"]
+
+
+def test_plan_cuts_rejects_implausible_lengths():
+    x = group_take([phrase([0.5]), phrase([6.0])])
+    segs, info = plan_cuts(x, [3.0, 3.0])
+    assert segs is None and "implausible" in info["reason"]
+
+
+def _group_fixture(db, tmp_path, x):
+    pid = ObjectId()
+    d = tmp_path / "projects" / str(pid) / "audio" / "lines" / "groups"
+    d.mkdir(parents=True)
+    (d / "g.wav").write_bytes(wav_bytes(x))
+    gid = db["assets"].insert_one({"projectId": pid, "kind": "audio", "role": "group-raw", "path": f"projects/{pid}/audio/lines/groups/g.wav", "provider": "gemini", "model": "m", "origin": "generated", "meta": {}}).inserted_id
+    return pid, gid
+
+
+def test_audio_split_task_creates_one_take_per_line(jobs, tmp_path):
+    db = jobs.database
+    pid, gid = _group_fixture(db, tmp_path, group_take([phrase([1.5]), phrase([2.0, 1.0])]))
+    lines = [{"lineId": "l1", "speakerId": "narrator", "hash": "h1", "expectSec": 1.6}, {"lineId": "l2", "speakerId": "jackal", "hash": "h2", "expectSec": 3.1}]
+    out = audio_split({"projectId": str(pid), "groupAssetId": str(gid), "lines": lines}, Ctx(jobs, tmp_path))
+    assert out["split"] is True
+    for l, sec in (("l1", 1.5), ("l2", 3.25)):
+        la = db["lineaudios"].find_one({"projectId": pid, "lineId": l})
+        assert la["hash"] == f"h{l[1]}" and la["assetId"] is not None
+        assert abs(la["durationSec"] - (sec + 0.16)) < 0.1  # speech + the 80 ms trim pads
+        raw = db["assets"].find_one({"_id": la["rawAssetId"]})
+        assert raw["role"] == "line-raw" and raw["provider"] == "worker" and raw["sourceAssetId"] == gid
+    assert db["assets"].find_one({"_id": gid})["meta"]["split"]["ok"] is True
+
+
+def test_audio_split_falls_back_to_per_line_jobs(jobs, tmp_path):
+    db = jobs.database
+    pid, gid = _group_fixture(db, tmp_path, group_take([phrase([3.0])]))
+    lines = [{"lineId": "l1", "speakerId": "narrator", "hash": "h1", "expectSec": 1.5}, {"lineId": "l2", "speakerId": "narrator", "hash": "h2", "expectSec": 1.5}]
+    out = audio_split({"projectId": str(pid), "groupAssetId": str(gid), "lines": lines}, Ctx(jobs, tmp_path))
+    assert out["split"] is False
+    queued = list(jobs.find({"type": "voice.line", "projectId": pid}))
+    assert sorted(j["payload"]["lineId"] for j in queued) == ["l1", "l2"]
+    assert all(j["runner"] == "node" and j["status"] == "queued" for j in queued)
+    assert db["lineaudios"].count_documents({"projectId": pid}) == 0

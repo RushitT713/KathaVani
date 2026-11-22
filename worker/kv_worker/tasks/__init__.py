@@ -2,7 +2,7 @@
 
 from .cast import media_contact_sheet, media_cutout, media_plate
 from .dev_echo import dev_echo
-from .audio import audio_post
+from .audio import audio_post, audio_split
 from .storyboard import media_keyframe, media_storyboard_sheet
 
 TASKS = {
@@ -11,6 +11,7 @@ TASKS = {
     "media.plate": media_plate,
     "media.contact_sheet": media_contact_sheet,
     "audio.post": audio_post,
+    "audio.split": audio_split,
     "media.keyframe": media_keyframe,
     "media.storyboard_sheet": media_storyboard_sheet,
 }
