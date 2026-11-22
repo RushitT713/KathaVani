@@ -3,15 +3,8 @@ import { useCastAction } from '../../../hooks/useCast'
 import { useJobs, isActive } from '../../../hooks/useJobs'
 import { hashOf } from '../../../lib/api'
 import { ErrorNote, JobLine } from '../common'
+import { PURPOSES, SIZES, MOODS, MOVES, TRANSITIONS, ANCHORS, BEHAVIORS, POSES } from '../../../lib/shotOptions'
 
-const PURPOSES = ['establishing', 'dialogue', 'travel', 'transition']
-const SIZES = ['wide', 'medium', 'close']
-const MOODS = ['day', 'drama', 'night']
-const MOVES = ['hold', 'push-in', 'pull-out', 'pan-left', 'pan-right']
-const TRANSITIONS = ['cut', 'dissolve', 'dip-black']
-const ANCHORS = ['left', 'center-left', 'center', 'center-right', 'right']
-const BEHAVIORS = ['idle', 'talk', 'walk_in', 'walk_out', 'hop', 'tremble', 'sink', 'jab', 'swim', 'laugh', 'bite']
-const POSES = ['', 'happy', 'angry', 'sad', 'sit', 'caught', 'eat']
 const EDITABLE = ['purpose', 'locationKey', 'shotSize', 'mood', 'props', 'cast', 'camera', 'transition']
 
 const pick = (s) => Object.fromEntries(EDITABLE.map((k) => [k, structuredClone(s[k])]))

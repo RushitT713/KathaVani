@@ -1,7 +1,7 @@
 // voice.audition job: one sample line in a character's (or the global narrator's) voice via Gemini TTS.
 // Cached by sha1(model|voice|style|text) so re-auditioning an unchanged bible costs no request (TTS RPD is 10).
-import { createHash } from 'node:crypto'
 import path from 'node:path'
+import { ttsHash } from '../lib/lineVoice.js'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { config } from '../config.js'
 import { Asset } from '../models/Asset.js'
@@ -13,7 +13,7 @@ import { firstLineOf, lineStyle, SAMPLE_LINE } from '../lib/voices.js'
 import { relToStorage, sha1, writeProjectFile } from '../lib/assetStore.js'
 import { notFound } from '../lib/errors.js'
 
-export const ttsHash = (model, voice, style, text) => createHash('sha1').update([model, voice, style, text].join('|')).digest('hex')
+export { ttsHash }
 
 /**
  * @param {{projectId?, target: string}} payload  target = a character key, or "narrator"

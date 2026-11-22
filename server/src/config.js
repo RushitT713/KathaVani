@@ -26,6 +26,7 @@ const EnvSchema = z.object({
   GEMINI_TTS_MODEL: z.string().default('gemini-3.8-flash-tts'),
   GEMINI_TEXT_RPM: int(10),
   GEMINI_TTS_RPM: int(3),
+  GEMINI_TTS_RPD: int(10), // free tier per AI Studio (2026-11-21); resets 00:00 America/Los_Angeles
 
   CF_ACCOUNT_ID: opt,
   CF_API_TOKEN: opt,

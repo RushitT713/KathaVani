@@ -19,6 +19,10 @@ const settingsSchema = new mongoose.Schema(
     stylePresetId: { type: mongoose.Schema.Types.ObjectId, ref: 'StylePreset', default: null },
     providerPrefs: { text: { type: String, default: 'gemini' }, tts: { type: String, default: 'gemini' } },
     throttles: { geminiTextRpm: Number, geminiTtsRpm: Number },
+    // Daily-quota pause per provider: queued jobs defer until this moment without spending a request.
+    providerPause: { geminiTts: { type: Date, default: null } },
+    // M3: speech pace fitted on real line durations (dur = words / wordsPerSec + secPerLine).
+    runtimeCalibration: { wordsPerSec: Number, secPerLine: Number, n: Number, rmseSec: Number, at: Date },
   },
   { collection: 'settings', timestamps: true, versionKey: false },
 )

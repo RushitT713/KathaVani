@@ -12,6 +12,7 @@ import traceback
 from pymongo import MongoClient
 
 from . import queue
+from .errors import TaskError  # noqa: F401  (re-exported: tasks raise it)
 from .config import load_config
 from .ffmpeg import probe
 from .tasks import TASKS
@@ -25,12 +26,6 @@ class JobCancelled(Exception):
     pass
 
 
-class TaskError(Exception):
-    """Raise from a task for a typed, optionally non-retryable failure."""
-
-    def __init__(self, code: str, message: str, hint: str | None = None, retryable: bool = True):
-        super().__init__(message)
-        self.code, self.hint, self.retryable = code, hint, retryable
 
 
 class JobContext:

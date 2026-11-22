@@ -26,3 +26,14 @@ def probe(ffmpeg: str = "ffmpeg") -> dict:
         "harfbuzz": "--enable-libharfbuzz" in text,
         "nvenc": "--enable-nvenc" in text,
     }
+
+
+def run(ffmpeg: str, args: list[str], *, input_bytes: bytes | None = None, timeout: int = 300, cwd: Path | str | None = None) -> subprocess.CompletedProcess:
+    """Run ffmpeg quietly; raises RuntimeError with the stderr tail on failure. `cwd` lets filter args use relative
+    paths (a Windows drive colon breaks ffmpeg filter syntax)."""
+    exe = shutil.which(ffmpeg) or ffmpeg
+    out = subprocess.run([exe, "-hide_banner", "-nostdin", "-y", *args], input=input_bytes, capture_output=True, timeout=timeout, check=False, cwd=cwd)
+    if out.returncode != 0:
+        tail = (out.stderr or b"").decode("utf-8", "replace")[-800:]
+        raise RuntimeError(f"ffmpeg failed ({out.returncode}): {tail}")
+    return out

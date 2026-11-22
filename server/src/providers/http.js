@@ -70,6 +70,20 @@ export function codeForStatus(status) {
 export const msUntilNextUtcMidnight = (now = new Date()) =>
   Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime() + 60_000
 
+const PT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hourCycle: 'h23', hour: 'numeric', minute: 'numeric', second: 'numeric' })
+
+/** Seconds elapsed since 00:00 America/Los_Angeles (Gemini daily quotas reset then; 13:30 IST in winter). */
+function pacificSecondsOfDay(now) {
+  const p = Object.fromEntries(PT.formatToParts(now).map((x) => [x.type, Number(x.value)]))
+  return p.hour * 3600 + p.minute * 60 + p.second
+}
+
+/** The most recent 00:00 Pacific, as a Date. */
+export const lastPacificMidnight = (now = new Date()) => new Date(now.getTime() - pacificSecondsOfDay(now) * 1000 - now.getMilliseconds())
+
+/** ms until the next 00:00 Pacific, plus a 2-minute margin. */
+export const msUntilNextPacificMidnight = (now = new Date()) => (86_400 - pacificSecondsOfDay(now)) * 1000 - now.getMilliseconds() + 120_000
+
 /** Serialises calls so they are at least 60000/rpm ms apart. */
 export function createThrottle(rpm) {
   const gap = Math.ceil(60_000 / Math.max(1, rpm))

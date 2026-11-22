@@ -30,6 +30,8 @@ import { shotplanContext, toShotDoc } from '../pipeline/shotplan.js'
 import { presetFor } from '../pipeline/images.js'
 import { loadOwner, setSlotImage, updateSlot, revokeG3 } from '../pipeline/slots.js'
 import { getProject, enqueueProjectJob } from './projects.js'
+import { g3Blockers } from '../pipeline/gates.js'
+import { enqueueKeyframe } from '../pipeline/storyboard.js'
 
 /** One active audition per target (a character key or "narrator"). */
 export async function enqueueAudition(projectId, target) {
@@ -137,10 +139,17 @@ castRouter.patch('/projects/:id/shots/:shotId', async (req, res) => {
   const checks = checkShotPlan({ shots: merged }, await shotplanContext(project, cast))
   const fixed = checks.shots.find((s) => s.id === shot.shotId)
   const fields = Object.fromEntries(SHOT_EDITABLE.filter((k) => k in fixed).map((k) => [k, fixed[k]]))
-  await Shot.updateOne({ _id: shot._id }, { $set: { ...fields, stale: Boolean(shot.frameAssetId) } })
+  await Shot.updateOne({ _id: shot._id }, { $set: { ...fields, stale: Boolean(shot.frameAssetId), approved: false } })
   await Project.updateOne({ _id: project._id }, { $set: { shotplan: { ...(project.shotplan ?? {}), checks: { errors: checks.errors, warnings: checks.warnings, fixes: checks.fixes }, editedAt: new Date() } } })
-  if (project.gates?.g3?.approved) await revokeG3(project._id)
-  res.json({ checks: { errors: checks.errors, warnings: checks.warnings, fixes: checks.fixes }, ...(await castView(await getProject(req.params.id))) })
+  // PRD §5.2: a shot edit makes that shot's frame stale. G3 is revoked only when the edit needs a cast item that is
+  // not approved yet (e.g. a new behaviour → new pose frames); a placement/mood/camera edit never touches G3.
+  let frameJobId = null
+  if (project.gates?.g3?.approved) {
+    const blockers = g3Blockers(await getProject(req.params.id), await loadCast(project._id))
+    if (blockers.length) await revokeG3(project._id)
+    else frameJobId = (await enqueueKeyframe(project._id, shot.shotId))._id
+  }
+  res.json({ frameJobId, checks: { errors: checks.errors, warnings: checks.warnings, fixes: checks.fixes }, ...(await castView(await getProject(req.params.id))) })
 })
 
 // ── Per-item edits ───────────────────────────────────────────────────────────

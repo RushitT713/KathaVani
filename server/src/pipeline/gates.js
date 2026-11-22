@@ -1,7 +1,8 @@
-// Gate prerequisites (PRD §5). G1–G3 are validated here; G4–G5 arrive with their stages.
+// Gate prerequisites (PRD §5). G1–G4 are validated here (G4 blockers: pipeline/storyboard.js); G5 arrives with M4.
 import { AppError } from '../lib/errors.js'
 import { screenplayChecks } from '../lib/textMetrics.js'
 import { deriveManifest } from '../lib/manifest.js'
+import { g4Blockers } from './storyboard.js'
 
 export const GATES = ['g1', 'g2', 'g3', 'g4', 'g5']
 
@@ -49,6 +50,10 @@ export function approveGate(project, gate, opts = {}) {
   } else if (gate === 'g3') {
     const blockers = g3Blockers(project, opts.cast ?? {})
     if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G3: ${blockers.slice(0, 4).join(' ')}${blockers.length > 4 ? ' …' : ''}`, 'Approve every manifest item in Cast & World (or upload replacements).'), { details: blockers })
+  } else if (gate === 'g4') {
+    const blockers = g4Blockers(opts.storyboard ?? { lines: [], shots: [] })
+    if (!opts.storyboard?.shots?.length) blockers.unshift('There are no shots.')
+    if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G4: ${blockers.slice(0, 4).join(' ')}${blockers.length > 4 ? ' …' : ''}`, 'Voice every line, composite every key frame and approve each shot in the Storyboard.'), { details: blockers })
   } else {
     throw new AppError(409, 'not_available', `${gate.toUpperCase()} is not available yet.`, 'This stage is built in a later milestone.')
   }

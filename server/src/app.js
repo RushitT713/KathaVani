@@ -8,6 +8,7 @@ import { filesRouter } from './routes/files.js'
 import { projectsRouter } from './routes/projects.js'
 import { settingsRouter } from './routes/settings.js'
 import { castRouter } from './routes/cast.js'
+import { storyboardRouter } from './routes/storyboard.js'
 
 export function createApp() {
   const app = express()
@@ -21,6 +22,7 @@ export function createApp() {
   app.use('/api', projectsRouter)
   app.use('/api', settingsRouter)
   app.use('/api', castRouter)
+  app.use('/api', storyboardRouter)
 
   app.use('/api', (req) => {
     throw new AppError(404, 'not_found', `No route ${req.method} ${req.originalUrl}`, 'Check the API path.')

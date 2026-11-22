@@ -20,6 +20,7 @@ import { Job } from '../models/Job.js'
 import * as queue from '../jobs/queue.js'
 import { approveGate, currentStage, g3Blockers } from '../pipeline/gates.js'
 import { loadCast } from '../pipeline/cast.js'
+import { g4Blockers, loadStoryboard } from '../pipeline/storyboard.js'
 import { composePages, setSourceText } from '../pipeline/source.js'
 
 export const projectsRouter = Router()
@@ -157,12 +158,13 @@ projectsRouter.post('/projects/:id/source/cleanup', async (req, res) => {
 projectsRouter.post('/projects/:id/gates/:gate/approve', async (req, res) => {
   const project = await getProject(req.params.id)
   const cast = req.params.gate === 'g3' ? await loadCast(project._id) : null
+  const storyboard = req.params.gate === 'g4' ? await loadStoryboard(project) : null
   if (req.query.dryRun) {
-    // G3 dry run: list what still blocks the gate without approving it.
-    const blockers = req.params.gate === 'g3' ? g3Blockers(project, cast) : []
+    // G3/G4 dry run: list what still blocks the gate without approving it.
+    const blockers = req.params.gate === 'g3' ? g3Blockers(project, cast) : req.params.gate === 'g4' ? g4Blockers(storyboard) : []
     return res.json({ gate: req.params.gate, ok: blockers.length === 0, blockers })
   }
-  const set = approveGate(project, req.params.gate, { cast })
+  const set = approveGate(project, req.params.gate, { cast, storyboard })
   const updated = await Project.findByIdAndUpdate(project._id, { $set: set }, { new: true }).lean()
   res.json({ project: toClient(updated) })
 })

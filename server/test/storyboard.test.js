@@ -1,0 +1,193 @@
+// M3: line voices (cache, quota pause/resume without wasted requests, unapproved voices), shot durations (FR-23),
+// runtime calibration, the Pacific-midnight reset helpers, G4 blockers.
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { rm } from 'node:fs/promises'
+import mongoose from 'mongoose'
+import { createApp } from '../src/app.js'
+import { ensureSeed } from '../src/lib/seed.js'
+import { projectDir } from '../src/lib/files.js'
+import { Project } from '../src/models/Project.js'
+import { Character } from '../src/models/Character.js'
+import { Shot } from '../src/models/Shot.js'
+import { Job } from '../src/models/Job.js'
+import { Asset } from '../src/models/Asset.js'
+import { LineAudio } from '../src/models/LineAudio.js'
+import { Settings, SETTINGS_ID } from '../src/models/Settings.js'
+import { ProviderError, lastPacificMidnight, msUntilNextPacificMidnight } from '../src/providers/http.js'
+import { runVoiceLine } from '../src/pipeline/voiceLines.js'
+import { shotDuration, lineOffsets, PADDING_SEC, LEAD_IN_SEC } from '../src/lib/durations.js'
+import { fitPace, takeStyle } from '../src/lib/lineVoice.js'
+import { validScreenplay } from './helpers/screenplay.js'
+
+const TEST_URI = (process.env.TEST_MONGO_URI ?? 'mongodb://127.0.0.1:27017/kathavani_test').replace(/\/(\w+)$/, '/$1_sb')
+let server
+let base
+let pid
+const ctx = { progress: async () => {}, log: async () => {}, checkCancelled: async () => {} }
+const wav = Buffer.from('RIFF0000WAVEfmt ')
+
+async function api(method, url, body) {
+  const res = await fetch(base + url, { method, headers: body ? { 'content-type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined })
+  return { status: res.status, json: await res.json().catch(() => null) }
+}
+
+const analysis = {
+  characters: [
+    { key: 'jackal', name_gu: 'શિયાળ', name_en: 'Jackal', kind: 'animal', role: 'trickster', traits: [], visualDescription_en: 'a jackal', signatureFeatures: [], heightKey: 'jackal', relHeight: 0.7 },
+    { key: 'crocodile', name_gu: 'મગર', name_en: 'Crocodile', kind: 'animal', role: 'friend', traits: [], visualDescription_en: 'a crocodile', signatureFeatures: [], heightKey: 'crocodileLength', relHeight: 1.1 },
+  ],
+  locations: [{ key: 'river', name: 'નદી', description_en: 'a river bank', band: 'river' }],
+  props: [],
+}
+
+/** Pretend the py worker post-processed a line: a line-audio asset with a duration on the current take. */
+async function fakePost(lineId, durationSec) {
+  const la = await LineAudio.findOne({ projectId: pid, lineId }).lean()
+  const a = await Asset.create({ projectId: pid, kind: 'audio', role: 'line-audio', path: `projects/${pid}/audio/lines/${lineId}.wav`, durationSec, origin: 'generated', provider: 'worker' })
+  await LineAudio.updateOne({ _id: la._id }, { $set: { assetId: a._id, durationSec, rms: [0.5, 1] } })
+}
+
+before(async () => {
+  await mongoose.connect(TEST_URI, { serverSelectionTimeoutMS: 3000 })
+  await mongoose.connection.dropDatabase()
+  await ensureSeed()
+  server = createApp().listen(0, '127.0.0.1')
+  await new Promise((r) => server.once('listening', r))
+  base = `http://127.0.0.1:${server.address().port}/api`
+  const g = { approved: true, at: new Date() }
+  const p = await Project.create({ title: { gu: 'પરીક્ષણ' }, gates: { g1: g, g2: g }, source: { text: 'x' }, analysis, screenplay: validScreenplay({ bodyLines: 2 }) })
+  pid = String(p._id)
+  assert.equal((await api('POST', `/projects/${pid}/cast/init`)).status, 200)
+  await Project.updateOne({ _id: pid }, { $set: { 'gates.g3': g } })
+  // lines: l1 crocodile, l2 narrator, l3 crocodile, l4 jackal, l99 narrator
+  await Shot.insertMany([
+    { projectId: pid, planId: 'p', shotId: 's1', order: 0, lineIds: ['l1', 'l2'], purpose: 'dialogue', locationKey: 'river', plannedSeconds: 3 },
+    { projectId: pid, planId: 'p', shotId: 's2', order: 1, lineIds: ['l3', 'l4'], purpose: 'dialogue', locationKey: 'river', plannedSeconds: 30 },
+    { projectId: pid, planId: 'p', shotId: 's3', order: 2, lineIds: [], purpose: 'transition', locationKey: 'river', plannedSeconds: 2.5 },
+    { projectId: pid, planId: 'p', shotId: 's4', order: 3, lineIds: ['l99'], purpose: 'establishing', locationKey: 'river', plannedSeconds: 4 },
+  ])
+})
+after(async () => {
+  server?.close()
+  await rm(projectDir(pid), { recursive: true, force: true }).catch(() => {})
+  await mongoose.connection.dropDatabase()
+  await mongoose.disconnect()
+})
+
+test('FR-23 shot duration = max(planned, Σ lines + 0.6 + 0.35); estimate until every line is voiced', () => {
+  const dur = new Map([['a', 2], ['b', 1.5]])
+  assert.deepEqual(shotDuration({ plannedSeconds: 3, lineIds: ['a', 'b'] }, dur).durationSec, Math.round((3.5 + PADDING_SEC + LEAD_IN_SEC) * 100) / 100)
+  assert.equal(shotDuration({ plannedSeconds: 9, lineIds: ['a'] }, dur).durationSec, 9)
+  const est = shotDuration({ plannedSeconds: 3, lineIds: ['a', 'zz'] }, dur)
+  assert.equal(est.durationSec, null)
+  assert.equal(est.estimated, true)
+  assert.deepEqual(est.missing, ['zz'])
+  assert.equal(shotDuration({ plannedSeconds: 2.5, lineIds: [] }, dur).durationSec, 2.5)
+  assert.deepEqual(lineOffsets({ lineIds: ['a', 'b'] }, dur), [{ lineId: 'a', at: LEAD_IN_SEC }, { lineId: 'b', at: LEAD_IN_SEC + 2 }])
+})
+
+test('pace fit recovers words/s and per-line overhead', () => {
+  const pts = [4, 8, 12, 6, 10].map((w) => ({ words: w, durationSec: w / 2 + 0.5 }))
+  const f = fitPace(pts)
+  assert.equal(f.wordsPerSec, 2)
+  assert.equal(f.secPerLine, 0.5)
+  assert.equal(f.rmseSec, 0)
+  assert.equal(fitPace(pts.slice(0, 2)), null)
+})
+
+test('Pacific midnight helpers: reset within 24 h, last reset within the past 24 h', () => {
+  const now = new Date('2026-11-22T16:40:00Z') // 08:40 PST
+  assert.equal(lastPacificMidnight(now).toISOString(), '2026-11-22T08:00:00.000Z')
+  assert.equal(msUntilNextPacificMidnight(now), (15 * 3600 + 20 * 60) * 1000 + 120_000)
+})
+
+test('voice batch refuses unapproved voices and names them', async () => {
+  const r = await api('POST', `/projects/${pid}/voices/generate`)
+  assert.equal(r.status, 409)
+  assert.equal(r.json.error.code, 'voices_not_approved')
+  assert.match(r.json.error.message, /narrator/)
+  assert.match(r.json.error.message, /jackal/)
+})
+
+test('voice batch: one job per missing line; cache → no request; quota → pause, other lines defer without a request', async () => {
+  await Character.updateMany({ projectId: pid }, { $set: { 'voice.approved': true } })
+  await Settings.updateOne({ _id: SETTINGS_ID }, { $set: { 'narratorVoice.approved': true } })
+  const r = await api('POST', `/projects/${pid}/voices/generate`)
+  assert.equal(r.status, 202)
+  assert.deepEqual(r.json.lines, ['l1', 'l2', 'l3', 'l4', 'l99'])
+  assert.equal(r.json.quota.rpd, 10)
+  assert.equal(await Job.countDocuments({ type: 'voice.line', projectId: pid }), 5)
+  const again = await api('POST', `/projects/${pid}/voices/generate`)
+  assert.equal(await Job.countDocuments({ type: 'voice.line', projectId: pid }), 5) // deduped
+  assert.equal(again.json.jobIds.length, 5)
+
+  let calls = 0
+  const okTts = async ({ voice, style }) => {
+    calls++
+    assert.match(style, /Emotion for this line/)
+    return { wav, model: 'test', voice, ms: 1 }
+  }
+  const a = await runVoiceLine({ projectId: pid, lineId: 'l1' }, ctx, { tts: okTts })
+  assert.equal(a.requests, 1)
+  assert.equal(await Job.countDocuments({ type: 'audio.post', 'payload.lineId': 'l1' }), 1)
+  const raw = await Asset.findOne({ projectId: pid, role: 'line-raw' }).lean()
+  assert.equal(raw.provider, 'gemini')
+  assert.match(raw.prompt, /Speak natural Gujarati/)
+  // Same take again (post still pending): the raw file is reused, no request.
+  const b = await runVoiceLine({ projectId: pid, lineId: 'l1' }, ctx, { tts: okTts })
+  assert.equal(b.requests, 0)
+  assert.equal(calls, 1)
+
+  const quotaTts = async () => {
+    calls++
+    throw new ProviderError('gemini', 'quota_exhausted', 'Quota exceeded: GenerateRequestsPerDayPerProjectPerModel')
+  }
+  await assert.rejects(runVoiceLine({ projectId: pid, lineId: 'l2' }, ctx, { tts: quotaTts }), (e) => e.defer === true && e.code === 'quota_paused' && e.retryAfterMs > 0)
+  assert.equal(calls, 2)
+  const s = await Settings.findById(SETTINGS_ID).lean()
+  assert.ok(s.providerPause.geminiTts > new Date())
+  // Every other line now defers without touching the provider.
+  await assert.rejects(runVoiceLine({ projectId: pid, lineId: 'l3' }, ctx, { tts: okTts }), (e) => e.defer === true)
+  assert.equal(calls, 2)
+  await Settings.updateOne({ _id: SETTINGS_ID }, { $set: { 'providerPause.geminiTts': null } })
+})
+
+test('storyboard: durations from audio, calibration, stale on text edit, G4 blockers', async () => {
+  for (const id of ['l2', 'l3', 'l4', 'l99']) await runVoiceLine({ projectId: pid, lineId: id }, ctx, { tts: async ({ voice }) => ({ wav, model: 't', voice, ms: 1 }) })
+  const d = { l1: 2.1, l2: 1.4, l3: 3.0, l4: 2.0, l99: 4.2 }
+  for (const [id, s] of Object.entries(d)) await fakePost(id, s)
+  let sb = (await api('GET', `/projects/${pid}/storyboard`)).json
+  assert.equal(sb.totals.voiced, 5)
+  assert.equal(sb.totals.voiceSec, 12.7)
+  const s1 = sb.shots.find((s) => s.shotId === 's1')
+  assert.equal(s1.durationSec, Math.round((3.5 + 0.95) * 100) / 100)
+  assert.equal(sb.shots.find((s) => s.shotId === 's2').durationSec, 30) // planned wins
+  assert.equal((await Shot.findOne({ projectId: pid, shotId: 's1' }).lean()).durationSec, s1.durationSec) // written back
+  assert.ok(sb.calibration?.n === 5)
+
+  // A text edit makes exactly that line stale (its hash no longer matches); the shot falls back to an estimate.
+  const p = await Project.findById(pid).lean()
+  const sp = structuredClone(p.screenplay)
+  sp.beats[0].lines[1].text = 'પણ આ બધું ક્યાંથી શરૂ થયું?'
+  await Project.updateOne({ _id: pid }, { $set: { screenplay: sp } })
+  sb = (await api('GET', `/projects/${pid}/storyboard`)).json
+  assert.deepEqual(sb.lines.filter((l) => l.status !== 'ready').map((l) => l.id), ['l2'])
+  assert.equal(sb.shots.find((s) => s.shotId === 's1').estimated, true)
+  assert.equal(sb.totals.needAudio, 1)
+
+  const dry = await api('POST', `/projects/${pid}/gates/g4/approve?dryRun=1`)
+  assert.equal(dry.json.ok, false)
+  assert.ok(dry.json.blockers.some((b) => /Line l2: audio is out of date/.test(b)))
+  assert.ok(dry.json.blockers.some((b) => /Shot s1: no key frame/.test(b)))
+  const no = await api('POST', `/projects/${pid}/gates/g4/approve`)
+  assert.equal(no.status, 400)
+  assert.equal(no.json.error.code, 'gate_blocked')
+})
+
+test('regenerate with a note: the note joins the style, so the line needs one new take', async () => {
+  const r = await api('POST', `/projects/${pid}/lines/l4/voice`, { note: 'slower, more surprised' })
+  assert.equal(r.status, 202)
+  assert.equal(r.json.lines.find((l) => l.id === 'l4').status, 'stale')
+  assert.match(takeStyle({ style: 'X' }, { emotion: 'happy' }, 'slower'), /Note: slower\.$/)
+})
