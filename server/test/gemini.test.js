@@ -155,3 +155,33 @@ test('withDeadline aborts a hung call and raises a fallback-able timeout', async
   assert.ok(aborted)
   assert.equal(await withDeadline('m', async () => 'ok', 1000), 'ok')
 })
+
+test('chain pause rule: pause only when EVERY model is out of daily quota; a busy model means a normal retry', async () => {
+  const { generateJsonWithFallback, chainError } = await import('../src/providers/gemini.js')
+  const quota = (ms) => new ProviderError('gemini', 'quota_exhausted', 'per day', { status: 429, retryAfterMs: ms })
+  const busy = new ProviderError('gemini', 'server', 'high demand', { status: 503 })
+  const models = ['flash-38', 'flash-36', 'lite']
+
+  // The 2026-11-23 log: 3.6 and lite busy, then 3.8 out of quota (13 h). Must NOT pause for 13 h.
+  const byModel = { 'flash-36': busy, lite: busy, 'flash-38': quota(13 * 3600_000) }
+  const seen = []
+  await assert.rejects(
+    generateJsonWithFallback({ prompt: 'P', schema: Schema, call: async (m) => { seen.push(m); throw byModel[m] } }, { models: ['flash-36', 'lite', 'flash-38'] }),
+    (e) => e === busy && !e.defer,
+  )
+  assert.deepEqual(seen, ['flash-36', 'lite', 'flash-38']) // a quota failure falls through to the next model
+
+  // Every model out of quota → pause until the EARLIEST reset.
+  const all = { 'flash-38': quota(5_000_000), 'flash-36': quota(2_000_000), lite: quota(9_000_000) }
+  await assert.rejects(
+    generateJsonWithFallback({ prompt: 'P', schema: Schema, call: async (m) => { throw all[m] } }, { models }),
+    (e) => e.defer === true && e.code === 'quota_exhausted' && e.retryAfterMs === 2_000_000 && /flash-38, flash-36, lite/.test(e.message),
+  )
+
+  // Quota on the first model, the next one answers: no pause, no error.
+  const out = await generateJsonWithFallback({ prompt: 'P', schema: Schema, call: async (m) => { if (m === 'flash-38') throw quota(1000); return { text: JSON.stringify({ name: 'ok', count: 1 }) } } }, { models })
+  assert.equal(out.model, 'flash-36')
+
+  // No reset hint anywhere → pause an hour, not the runner's 60 s default.
+  assert.equal(chainError([quota(undefined)], ['m']).retryAfterMs, 3600_000)
+})

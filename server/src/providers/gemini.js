@@ -94,15 +94,33 @@ export const isFallbackError = (err) =>
  */
 export async function generateJsonWithFallback(opts, { models, onFallback } = {}) {
   const list = models?.length ? models : [opts.model ?? config.GEMINI_TEXT_MODEL]
+  const errors = []
   for (let i = 0; ; i++) {
     try {
       // A model with a fallback after it gets no inline retry: on 503/timeout we switch to the next model at once.
       return await generateJson({ ...opts, model: list[i], ...(i < list.length - 1 ? { retries: 0 } : {}) })
     } catch (err) {
-      if (i >= list.length - 1 || !isFallbackError(err)) throw err
+      if (!isFallbackError(err)) throw err
+      errors.push(err)
+      if (i >= list.length - 1) throw chainError(errors, list)
       await onFallback?.(err, list[i], list[i + 1])
     }
   }
+}
+
+/**
+ * The error for a chain where every model failed. The job PAUSES (until the earliest reset) only when every model
+ * is out of daily quota; if any model was merely busy (503/504/timeout/rate limit), the busy model's error is thrown so
+ * the runner retries with its normal short backoff instead of waiting for one model's quota reset.
+ */
+export function chainError(errors, models = []) {
+  const busy = errors.filter((e) => e.code !== 'quota_exhausted')
+  if (busy.length) return busy[busy.length - 1]
+  const waits = errors.map((e) => e.retryAfterMs).filter((ms) => Number.isFinite(ms) && ms > 0)
+  return Object.assign(new ProviderError(PROVIDER, 'quota_exhausted', `Every Gemini model is out of daily quota (${models.join(', ')}). ${errors[errors.length - 1].message}`.slice(0, 600), {
+    status: 429,
+    retryAfterMs: waits.length ? Math.min(...waits) : 60 * 60_000,
+  }), { defer: true })
 }
 
 /** The one model chain for EVERY text call: GEMINI_SCRIPT_MODEL (in order), then GEMINI_TEXT_MODEL (flash-lite) last. */
