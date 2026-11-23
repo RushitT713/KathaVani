@@ -31,4 +31,7 @@ export const PagePatchBody = z.object({
 
 export const SelectTreatmentBody = z.object({ index: z.number().int().min(0).max(1) })
 export const NoteResolvedBody = z.object({ resolved: z.boolean() })
-export const DraftBody = z.object({ targetSeconds: z.string().max(20).default('150–210') }).default({ targetSeconds: '150–210' })
+// targetSeconds is optional: the handler derives it from the source's word target.
+export const DraftBody = z.object({ targetSeconds: z.string().max(20).optional() }).default({})
+export const ReviseBody = z.object({ instruction: z.string().trim().min(3).max(600) })
+export const AcceptBody = z.object({ lines: z.union([z.literal('all'), z.array(z.string().max(40)).max(500)]) })

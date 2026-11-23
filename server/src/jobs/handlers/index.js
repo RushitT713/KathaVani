@@ -2,6 +2,7 @@
 import { devEcho } from './devEcho.js'
 import { runOcr, runCleanup } from '../../pipeline/source.js'
 import { runAnalyse, runTreatments, runDraft } from '../../pipeline/screenplay.js'
+import { runFix, runReviseNote } from '../../pipeline/screenplayFix.js'
 import { runShotPlan } from '../../pipeline/shotplan.js'
 import { runImageGenerate } from '../../pipeline/images.js'
 import { runAudition } from '../../pipeline/voice.js'
@@ -15,6 +16,8 @@ export const handlers = {
   'screenplay.analyse': runAnalyse,
   'screenplay.treatments': runTreatments,
   'screenplay.draft': runDraft,
+  'screenplay.fix': runFix,
+  'screenplay.revise': runReviseNote,
   'shotplan.generate': runShotPlan,
   'image.generate': (payload, ctx) => runImageGenerate(payload, ctx),
   'voice.audition': (payload, ctx) => runAudition(payload, ctx),

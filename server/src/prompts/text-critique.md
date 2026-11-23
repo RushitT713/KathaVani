@@ -10,10 +10,13 @@ Then list prioritised `notes` (high | medium | low), each with a `category` (log
 - The narrator describing what the picture shows (category narration).
 - The hook: it must end on a question or open tension within 10 seconds (category hook).
 - The ending: it must reflect on these characters, never state a moral or general lesson (category ending).
-- A total length outside {{wordRange}} words. Never suggest adding filler to reach a length.
+- A total length far outside {{wordRange}} words: suggest cuts if far over; if under, say nothing unless a story step is actually missing. Never suggest adding filler to reach a length.
+- Reverence (category reverence): any line that mocks, belittles or disrespects an elder, a sage, a king or a deity, or makes a righteous figure look foolish.
 
 Screenplay (JSON):
 {{screenplay}}
+
+{{reverence}}
 
 Source story:
 """

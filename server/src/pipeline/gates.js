@@ -1,6 +1,6 @@
 // Gate prerequisites (PRD §5). G1–G5 are validated here (G4 blockers: pipeline/storyboard.js, G5: pipeline/final.js).
 import { AppError } from '../lib/errors.js'
-import { screenplayChecks } from '../lib/textMetrics.js'
+import { screenplayChecks, wordRangeFor } from '../lib/textMetrics.js'
 import { deriveManifest } from '../lib/manifest.js'
 import { g4Blockers } from './storyboard.js'
 
@@ -45,7 +45,7 @@ export function approveGate(project, gate, opts = {}) {
   } else if (gate === 'g2') {
     if (!project.screenplay) throw blocked('There is no screenplay yet.', 'Run the draft step first.')
     if (project.stale?.screenplay) throw blocked('The screenplay is stale (the source changed).', 'Refresh: re-run Analyse → Treatments → Draft, or edit and re-approve the source.')
-    const { errors } = screenplayChecks(project.screenplay)
+    const { errors } = screenplayChecks(project.screenplay, wordRangeFor(project))
     if (errors.length) throw blocked(errors.join(' '), 'Fix the flagged lines in the editor, then approve.')
   } else if (gate === 'g3') {
     const blockers = g3Blockers(project, opts.cast ?? {})

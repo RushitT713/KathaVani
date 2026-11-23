@@ -1,17 +1,22 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { hashOf } from '../../lib/api'
+import { hashOf, fmtSeconds } from '../../lib/api'
 import { useProjectAction } from '../../hooks/useProject'
 import { isActive, useLatestJob } from '../../hooks/useJobs'
 import { ErrorNote, JobLine, StatusChip } from './common'
 import ScreenplayEditor from './ScreenplayEditor'
 import CritiquePanel from './CritiquePanel'
+import ProposalPanel from './ProposalPanel'
 
 export default function ScreenplayStage({ project }) {
   const act = useProjectAction(project._id)
   const analyseJob = useLatestJob(project._id, 'screenplay.analyse')
   const treatJob = useLatestJob(project._id, 'screenplay.treatments')
   const draftJob = useLatestJob(project._id, 'screenplay.draft')
-  const busy = [analyseJob, treatJob, draftJob].some(isActive)
+  const fixJob = useLatestJob(project._id, 'screenplay.fix')
+  const reviseJob = useLatestJob(project._id, 'screenplay.revise')
+  const [note, setNote] = useState('')
+  const busy = [analyseJob, treatJob, draftJob, fixJob, reviseJob].some(isActive)
   const stale = ['analysis', 'treatments', 'screenplay'].filter((k) => project.stale?.[k])
 
   if (!project.gates?.g1?.approved && !project.screenplay) {
@@ -108,7 +113,27 @@ export default function ScreenplayStage({ project }) {
         </header>
         <JobLine job={draftJob} />
         {!project.screenplay && <p className="muted">{project.selectedTreatment == null ? 'Pick a treatment first.' : 'Draft → critique → revision runs as one job (~1–2 min).'}</p>}
+        {project.targets && (
+          <p className="small muted">
+            Target for this source: {project.targets.wordRange[0]}–{project.targets.wordRange[1]} words, about {fmtSeconds(project.targets.secondsRange[0])}–{fmtSeconds(project.targets.secondsRange[1])}. Outside it is only a warning.
+          </p>
+        )}
+        {project.screenplay && (
+          <div className="revise-bar">
+            <button className="btn sm" disabled={busy || project.stale?.screenplay} onClick={() => act.mutate({ path: '/screenplay/fix' })} title="Critique the current screenplay, apply every high and medium note, re-check the hard rules (up to 2 automatic repeats), then show the diff">
+              Fix with critique
+            </button>
+            <form className="revise-note" onSubmit={(e) => { e.preventDefault(); act.mutate({ path: '/screenplay/revise', body: { instruction: note } }, { onSuccess: () => setNote('') }) }}>
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Revise with a note, e.g. “make Bhima funnier”, “don’t make Yudhishthira look foolish”" aria-label="Revision note" maxLength={600} />
+              <button className="btn alt sm" disabled={busy || note.trim().length < 3}>Revise with note</button>
+            </form>
+          </div>
+        )}
+        <JobLine job={fixJob} />
+        <JobLine job={reviseJob} />
       </section>
+
+      {project.proposal && <ProposalPanel key={project.proposal.id} project={project} />}
 
       {project.screenplay && (
         <div className="script-layout">

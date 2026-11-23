@@ -3,18 +3,19 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { config } from '../config.js'
 import { Project } from '../models/Project.js'
-import { generateText } from '../providers/gemini.js'
+import { generateText, textModels } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { foreignWordList } from '../lib/foreignWords.js'
 import { staleUpdate, mergeUpdates } from '../lib/stale.js'
-import { screenplayChecks, WORD_RANGE, MAX_LINE_CHARS } from '../lib/textMetrics.js'
+import { screenplayChecks, wordRangeFor, secondsTarget, MAX_LINE_CHARS, HARD_WORDS, AVG_LINE_WORDS } from '../lib/textMetrics.js'
+import { reverenceFor } from '../lib/reverence.js'
+import { autoResolve, lineTexts } from '../lib/screenplayDiff.js'
 import {
   AnalysisSchema, TreatmentsSchema, LlmScreenplaySchema, CritiqueSchema, EMOTIONS,
   fromLlmScreenplay,
 } from '../lib/schemas/screenplay.js'
 import { loadProject, provenance, stepError, systemPrompt, json } from './common.js'
 
-const wordRange = `${WORD_RANGE[0]}–${WORD_RANGE[1]}`
 
 async function heightKeys() {
   try {
@@ -46,8 +47,9 @@ export async function runAnalyse({ projectId }, ctx) {
   return { characters: out.data.characters.length, locations: out.data.locations.length, props: out.data.props.length }
 }
 
-export async function runTreatments({ projectId, targetSeconds = '150–210' }, ctx) {
+export async function runTreatments({ projectId, targetSeconds }, ctx) {
   const project = await loadProject(projectId)
+  targetSeconds ||= targetSecondsFor(wordRangeFor(project))
   requireG1(project)
   if (!project.analysis) throw stepError('no_analysis', 'The story has not been analysed yet.', 'Run Analyse first.')
   await ctx.progress(10, 'writing 2 treatments')
@@ -64,12 +66,13 @@ export async function runTreatments({ projectId, targetSeconds = '150–210' }, 
 }
 
 /** Code-computed hard-rule failures as high-priority critique notes, so the one revision fixes them. */
-export function checkerNotes(sp) {
-  const c = screenplayChecks(sp)
+export function checkerNotes(sp, range) {
+  const c = screenplayChecks(sp, range)
   const note = (n) => ({ priority: 'high', source: 'checker', ...n })
   const notes = c.longLines.map((l) => note({ category: 'length', lineId: l.id, issue: `Line has ${l.length} characters (max ${MAX_LINE_CHARS}).`, suggestion: 'Split it into two one-sentence lines or tighten the wording.' }))
-  if (c.wordCount > WORD_RANGE[1]) notes.push(note({ category: 'length', issue: `Total is ${c.wordCount} words; the maximum is ${WORD_RANGE[1]}.`, suggestion: 'Cut repeated information and narrator lines that describe the picture.' }))
-  if (c.wordCount < WORD_RANGE[0]) notes.push(note({ category: 'length', issue: `Total is ${c.wordCount} words; the minimum is ${WORD_RANGE[0]}.`, suggestion: 'Only if a scene is missing a story step or a reaction that matters. Never add filler.' }))
+  // Too long is worth a cut note; too short is NOT (never pad) unless it is under the hard minimum.
+  if (c.wordCount > c.wordRange[1]) notes.push(note({ priority: c.wordCount > HARD_WORDS[1] ? 'high' : 'medium', category: 'length', issue: `Total is ${c.wordCount} words; the target is ${c.wordRange[0]}–${c.wordRange[1]}.`, suggestion: 'Cut repeated information and narrator lines that describe the picture.' }))
+  if (c.wordCount < HARD_WORDS[0]) notes.push(note({ category: 'length', issue: `Total is ${c.wordCount} words; under ${HARD_WORDS[0]} the story cannot be told.`, suggestion: 'Only if a scene is missing a story step or a reaction that matters. Never add filler.' }))
   if (!c.hook.ok) notes.push(note({ category: 'hook', issue: c.hook.reason, suggestion: 'Make the first beat 1–2 short lines that end on a question or unresolved tension.' }))
   if (!c.ending.ok) notes.push(note({ category: 'ending', issue: c.ending.reason, suggestion: 'End with 1–2 narrator lines that stay with these characters (an image or a quiet question), not a lesson.' }))
   for (const f of c.foreignWords) notes.push(note({ category: 'language', lineId: f.lineId, issue: `"${f.found}" is ${f.lang}.`, suggestion: `Use ${f.use}.` }))
@@ -80,19 +83,28 @@ export function checkerNotes(sp) {
 }
 
 /** Beat plan for the prompts. Models follow line/beat counts better than word counts; never pad. */
-export const lengthPlan = () =>
-  'Typically 35–45 lines of 6–9 words: b1 hook = 1–2 lines (at most 12 words in total); 5–6 story beats of 4–7 lines; final reflection beat = 1–2 narrator lines. ' +
+export const lengthPlan = ([lo, hi]) =>
+  `Typically ${Math.round(lo / AVG_LINE_WORDS)}–${Math.round(hi / AVG_LINE_WORDS)} lines of 6–9 words: b1 hook = 1–2 lines (at most 12 words in total); ${hi < 200 ? '3–4' : '5–6'} story beats; final reflection beat = 1–2 narrator lines. ` +
   'Use fewer lines whenever the story is told; never pad. Every line must move the story or show a reaction that matters.'
+
+/** "150–210"-style runtime target that follows the word range. */
+export const targetSecondsFor = (range) => secondsTarget(range).join('–')
 
 /** Checker measurements for the critique and revision prompts. */
 export function measurements(c) {
   const longs = c.longLines.length ? ` (${c.longLines.map((l) => `${l.id}: ${l.length}`).join(', ')})` : ''
-  const range = c.wordCount > WORD_RANGE[1] ? ' OVER the maximum.' : c.wordCount < WORD_RANGE[0] ? ' Under the minimum.' : ' Within range.'
-  return `${c.wordCount} words in ${c.lineCount} lines (allowed ${wordRange}),${range} Est. ${c.estSeconds} s; hook ~${c.hook.seconds} s; ${c.longLines.length} line(s) over ${MAX_LINE_CHARS} characters${longs}.`
+  const [lo, hi] = c.wordRange
+  const range = c.wordCount > hi ? ' Over the target (cut repeats; keep the story whole).' : c.wordCount < lo ? ' Under the target (fine if the story is fully told; never pad).' : ' Within range.'
+  return `${c.wordCount} words in ${c.lineCount} lines (target ${lo}–${hi}),${range} Est. ${c.estSeconds} s; hook ~${c.hook.seconds} s; ${c.longLines.length} line(s) over ${MAX_LINE_CHARS} characters${longs}.`
 }
 
-export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) {
+
+export async function runDraft({ projectId, targetSeconds }, ctx) {
   const project = await loadProject(projectId)
+  const range = wordRangeFor(project)
+  const wordRange = `${range[0]}–${range[1]}`
+  targetSeconds ||= targetSecondsFor(range)
+  const reverence = reverenceFor(project)
   requireG1(project)
   const treatment = project.treatments?.[project.selectedTreatment]
   if (!project.analysis || !treatment) throw stepError('no_treatment', 'No treatment is selected.', 'Pick one of the two treatments first.')
@@ -104,7 +116,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   await ctx.progress(5, 'drafting screenplay')
   const draft = await gen({
     prompt: renderPrompt('text-screenplay-draft', {
-      targetSeconds, wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(), avoidWords,
+      targetSeconds, wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(range), avoidWords, reverence,
       treatment: json(treatment), characters: json(project.analysis.characters), summary: project.analysis.summary_en, source: project.source.text,
     }),
     schema: LlmScreenplaySchema,
@@ -112,14 +124,14 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   })
   const draftSp = fromLlmScreenplay(draft.data)
   await Project.updateOne({ _id: projectId }, { $set: { screenplayDraft: draftSp, ...provenance('draft', draft.model) } })
-  const { notes: codeNotes, checks } = checkerNotes(draftSp)
+  const { notes: codeNotes, checks } = checkerNotes(draftSp, range)
   await ctx.log(`draft (${draft.model}): ${measurements(checks)}`)
   await ctx.checkCancelled()
 
   await ctx.progress(35, 'critiquing draft')
   step = 'critique'
   const critique = await gen({
-    prompt: renderPrompt('text-critique', { screenplay: json(draft.data), source: project.source.text, maxChars: MAX_LINE_CHARS, wordRange, avoidWords, measurements: measurements(checks) }),
+    prompt: renderPrompt('text-critique', { screenplay: json(draft.data), source: project.source.text, maxChars: MAX_LINE_CHARS, wordRange, avoidWords, reverence, measurements: measurements(checks) }),
     schema: CritiqueSchema,
     temperature: 0.2,
   })
@@ -131,7 +143,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   step = 'revise'
   const revision = await gen({
     prompt: renderPrompt('text-revision', {
-      wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(), avoidWords, measurements: measurements(checks),
+      wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(range), avoidWords, reverence, measurements: measurements(checks),
       notes: json(notes.filter((n) => n.priority !== 'low').map(({ resolved: _r, source: _s, ...n }) => n)),
       screenplay: json(draft.data), source: project.source.text,
     }),
@@ -139,7 +151,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
     temperature: 0.5,
   })
   const screenplay = fromLlmScreenplay(revision.data)
-  const after = screenplayChecks(screenplay)
+  const after = screenplayChecks(screenplay, range)
   await ctx.log(`revision (${revision.model}): ${measurements(after)}${after.errors.length ? ` · ${after.errors.length} hard-rule error(s) left for the editor` : ''}`)
 
   const fresh = await loadProject(projectId)
@@ -147,14 +159,22 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   const update = mergeUpdates(
     {
       $set: {
-        critique: { scores: critique.data.scores, notes },
+        // The draft critique applies to the first draft; notes whose line the revision changed are resolved automatically.
+        critique: {
+          scores: critique.data.scores,
+          notes: autoResolve(notes, lineTexts(draftSp), screenplay),
+          appliesTo: { version: (fresh.screenplayVersion ?? 0) + 1, at: new Date(), kind: 'draft' },
+          lineTexts: lineTexts(draftSp),
+        },
         screenplay: { ...screenplay, wordCount: after.wordCount, estSeconds: after.estSeconds },
+        proposal: null,
         'stale.screenplay': false,
         'stale.lines': [],
         ...provenance('critique', critique.model),
         ...provenance('revision', revision.model, { targetSeconds }),
       },
     },
+    { $inc: { screenplayVersion: 1 } },
     fresh.screenplay ? staleUpdate(fresh, 'structure') : null,
   )
   await Project.updateOne({ _id: projectId }, update)

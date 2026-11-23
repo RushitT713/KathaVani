@@ -41,7 +41,9 @@ const projectSchema = new mongoose.Schema(
     treatments: { type: Mixed, default: [] },
     selectedTreatment: { type: Number, default: null },
     screenplayDraft: { type: Mixed, default: null },
-    critique: { type: Mixed, default: null },
+    critique: { type: Mixed, default: null }, // { scores, notes[], appliesTo:{version,at,kind}, lineTexts }
+    screenplayVersion: { type: Number, default: 0 }, // +1 on every screenplay write (draft, edit, accepted proposal)
+    proposal: { type: Mixed, default: null }, // pending AI revision awaiting Accept / Reject (fix-with-critique, revise-with-note)
     screenplay: { type: Mixed, default: null },
     stale: {
       ...Object.fromEntries(STALE_KEYS.map((k) => [k, { type: Boolean, default: false }])),

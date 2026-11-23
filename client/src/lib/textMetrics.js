@@ -1,10 +1,15 @@
-// Mirror of server/src/lib/textMetrics.js (keep in sync): live word count, runtime and hard-rule checks in the editor.
+// Screenplay metrics and hard-rule checks (PROMPTS §3.5). Mirrored in client/src/lib/textMetrics.js: keep in sync.
 import { findForeignWords } from './foreignWords.js'
 
 // Runtime estimate until M3 calibrates it from real TTS durations (review 2026-11-22: measured pace ~1.6 words/s).
 export const WORDS_PER_SEC = 1.6
 export const SEC_PER_LINE = 0.4
-export const WORD_RANGE = [260, 420]
+// Word target scales with the source (Video #2): 0.8–1.5 × source words, clamped to 120–420. Outside it is a WARNING;
+// only under HARD_WORDS[0] or over HARD_WORDS[1] blocks G2.
+export const WORD_CLAMP = [120, 420]
+export const HARD_WORDS = [100, 450]
+export const WORD_RANGE = [260, 420] // fallback when the source size is unknown
+export const AVG_LINE_WORDS = 7
 export const MAX_LINE_CHARS = 90
 export const MAX_HOOK_SEC = 10
 export const MAX_SAME_SPEAKER_RUN = 2 // 3+ consecutive lines by one speaker is an error
@@ -16,6 +21,29 @@ export const HOOK_END = /[?!…]$/
 /** Whitespace-separated tokens that contain a letter or digit (punctuation-only tokens don't count). */
 export function wordCount(text) {
   return String(text ?? '').split(/\s+/).filter((t) => /[\p{L}\p{N}]/u.test(t)).length
+}
+
+/** [lo, hi] words for a source of `sourceWords` words: 0.8–1.5 ×, clamped to 120–420, at least 60 words wide. */
+export function wordTarget(sourceWords) {
+  const n = Number(sourceWords)
+  if (!Number.isFinite(n) || n <= 0) return [...WORD_RANGE]
+  const clamp = (v) => Math.min(WORD_CLAMP[1], Math.max(WORD_CLAMP[0], Math.round(v)))
+  let lo = clamp(n * 0.8)
+  let hi = clamp(n * 1.5)
+  if (hi - lo < 60) {
+    if (hi + 60 <= WORD_CLAMP[1]) hi = lo + 60
+    else lo = hi - 60
+  }
+  return [lo, hi]
+}
+
+/** Word range for a project: from its source text. */
+export const wordRangeFor = (project) => wordTarget(wordCount(project?.source?.text))
+
+/** Runtime target in seconds [min, max] that follows a word range (a short story is a 1–2 min video). */
+export function secondsTarget([lo, hi]) {
+  const sec = (w) => Math.round((w / WORDS_PER_SEC + (w / AVG_LINE_WORDS) * SEC_PER_LINE) / 5) * 5
+  return [sec(lo), sec(hi)]
 }
 
 /** Line length in Unicode code points (a Gujarati matra or virama counts as one): conservative for subtitles. */
@@ -63,13 +91,13 @@ export function speakerRuns(lines) {
 }
 
 /**
- * Hard-rule checks. `errors` block G2; `warnings` are advice.
+ * Hard-rule checks. `errors` block G2; `warnings` are advice (including a word count outside `wordRange`).
  * @returns {{wordCount:number, lineCount:number, estSeconds:number, longLines:object[], longestLine:object|null,
  *   hook:{beatId, lines:object[], seconds:number, ok:boolean, reason:string|null},
  *   ending:{beatId, lines:object[], ok:boolean, reason:string|null},
  *   foreignWords:object[], speakerRuns:object[], duplicates:string[][], errors:string[], warnings:string[]}}
  */
-export function screenplayChecks(sp) {
+export function screenplayChecks(sp, wordRange = WORD_RANGE) {
   const beats = sp?.beats ?? []
   const lines = allLines(sp)
   const words = lines.reduce((n, l) => n + wordCount(l.text), 0)
@@ -106,7 +134,9 @@ export function screenplayChecks(sp) {
   const errors = []
   const warnings = []
   if (!lines.length) errors.push('The screenplay has no lines.')
-  if (words < WORD_RANGE[0] || words > WORD_RANGE[1]) errors.push(`Word count ${words} is outside ${WORD_RANGE[0]}–${WORD_RANGE[1]}.`)
+  if (words < HARD_WORDS[0] || words > HARD_WORDS[1]) errors.push(`Word count ${words} is outside the hard limit ${HARD_WORDS[0]}–${HARD_WORDS[1]}.`)
+  else if (words < wordRange[0]) warnings.push(`Word count ${words} is under the target ${wordRange[0]}–${wordRange[1]} for this source. Fine if the story is fully told; never pad.`)
+  else if (words > wordRange[1]) warnings.push(`Word count ${words} is over the target ${wordRange[0]}–${wordRange[1]} for this source. Consider trimming.`)
   for (const l of longLines) errors.push(`Line ${l.id} has ${l.length} characters (max ${MAX_LINE_CHARS}).`)
   if (lines.some((l) => !String(l.text ?? '').trim())) errors.push('Some lines are empty.')
   if (!hook.ok) errors.push(hookReason)
@@ -119,7 +149,7 @@ export function screenplayChecks(sp) {
   for (const [a, b] of duplicates) warnings.push(`Lines ${a} and ${b} say nearly the same thing.`)
 
   return {
-    wordCount: words, lineCount: lines.length, estSeconds: estSeconds(words, lines.length), longLines, longestLine,
+    wordRange, wordCount: words, lineCount: lines.length, estSeconds: estSeconds(words, lines.length), longLines, longestLine,
     hook, ending, foreignWords, speakerRuns: runs, duplicates, errors, warnings,
   }
 }

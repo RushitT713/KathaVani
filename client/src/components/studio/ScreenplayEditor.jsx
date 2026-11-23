@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useProjectAction } from '../../hooks/useProject'
-import { MAX_LINE_CHARS, WORD_RANGE, lineLength, screenplayChecks } from '../../lib/textMetrics'
+import { MAX_LINE_CHARS, WORD_RANGE, HARD_WORDS, lineLength, screenplayChecks } from '../../lib/textMetrics'
 import { fmtSeconds } from '../../lib/api'
 import { ErrorNote, StatusChip } from './common'
 
@@ -17,7 +17,8 @@ export default function ScreenplayEditor({ project }) {
   const save = useProjectAction(project._id)
   const approve = useProjectAction(project._id)
   const navigate = useNavigate()
-  const checks = useMemo(() => screenplayChecks(sp), [sp])
+  const range = project.targets?.wordRange ?? WORD_RANGE
+  const checks = useMemo(() => screenplayChecks(sp, range), [sp, range])
   const allIds = sp.beats.flatMap((b) => b.lines.map((l) => l.id))
   const staleLines = new Set(project.stale?.lines ?? [])
   const speakerLabel = (s) => (s.characterKey === 'narrator' ? 'Narrator' : project.analysis?.characters?.find((c) => c.key === s.characterKey)?.name_gu ?? s.id)
@@ -41,9 +42,10 @@ export default function ScreenplayEditor({ project }) {
   const addBeat = (bi) => update((s) => s.beats.splice(bi + 1, 0, { id: nextId('b', s.beats.map((b) => b.id)), summary: '', lines: [{ id: nextId('l', allIds), speakerId: 'narrator', text: '', emotion: 'neutral', direction: '' }] }))
   const removeBeat = (bi) => update((s) => s.beats.splice(bi, 1))
 
-  const [lo, hi] = WORD_RANGE
+  const [lo, hi] = range
   const pct = Math.min(100, (checks.wordCount / (hi * 1.1)) * 100)
   const inRange = checks.wordCount >= lo && checks.wordCount <= hi
+  const hard = checks.wordCount < HARD_WORDS[0] || checks.wordCount > HARD_WORDS[1]
   const approved = project.gates?.g2?.approved
 
   return (
@@ -52,13 +54,13 @@ export default function ScreenplayEditor({ project }) {
         <div className="row">
           <h2 className="gu-title">{sp.title}</h2>
           <span className="header-spacer" />
-          <span className={`mono ${inRange ? '' : 'err-text'}`}>{checks.wordCount} words</span>
+          <span className={`mono ${hard ? 'err-text' : inRange ? '' : 'warn-text'}`}>{checks.wordCount} words</span>
           <span className="mono">≈ {fmtSeconds(checks.estSeconds)}</span>
           <span className="mono">{checks.lineCount} lines</span>
         </div>
         <div className="range" title={`Target ${lo}–${hi} words`}>
           <i className="target" style={{ left: `${(lo / (hi * 1.1)) * 100}%`, width: `${((hi - lo) / (hi * 1.1)) * 100}%` }} />
-          <i className={`fill ${inRange ? 'ok' : 'bad'}`} style={{ width: `${pct}%` }} />
+          <i className={`fill ${inRange ? 'ok' : hard ? 'bad' : 'warn'}`} style={{ width: `${pct}%` }} />
         </div>
         {checks.errors.length > 0 && <ul className="errors small">{checks.errors.map((e) => <li key={e}>{e}</li>)}</ul>}
         {checks.warnings.length > 0 && <p className="small warn-text">{checks.warnings.join(' ')}</p>}

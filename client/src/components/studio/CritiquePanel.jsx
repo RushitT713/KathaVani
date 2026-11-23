@@ -7,10 +7,14 @@ export default function CritiquePanel({ project }) {
   const act = useProjectAction(project._id)
   const { scores, notes = [] } = project.critique
   const open = notes.filter((n) => !n.resolved).length
+  const at = project.critique.appliesTo
+  const current = project.screenplayVersion ?? 0
+  const when = at?.at ? new Date(at.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : null
   return (
     <aside className="card critique" aria-label="Critique notes">
-      <span className="label">Critique of the first draft</span>
-      <p className="small muted">The revision already applied the high and medium notes. Tick a note once you have checked it.</p>
+      <span className="label">{at ? (at.kind === 'draft' ? 'Critique of the first draft' : `Critique of screenplay v${at.version}`) : 'Critique'}{when ? ` · ${when}` : ''}</span>
+      {at && at.kind !== 'draft' && at.version !== current && <p className="small warn-text">The screenplay is now v{current}; this critique was written for v{at.version}. Notes on lines you changed are marked resolved.</p>}
+      <p className="small muted">{at?.kind === 'draft' ? 'The automatic revision already applied the high and medium notes. ' : ''}A note is marked resolved automatically when its line changes. You can also tick one by hand.</p>
       <dl className="scores">
         {Object.entries(SCORE_NAMES).map(([k, label]) => (
           scores[k] == null ? null : <div key={k}><dt>{label}</dt><dd><span className="dots" aria-label={`${scores[k]} of 5`}>{'●'.repeat(scores[k])}{'○'.repeat(5 - scores[k])}</span></dd></div>
@@ -27,6 +31,7 @@ export default function CritiquePanel({ project }) {
                 {n.category && <span className="chip chip-locked"> {n.category}</span>}
                 {n.lineId && <span className="mono small"> {n.lineId}</span>}
                 {n.source === 'checker' && <span className="mono small muted"> checker</span>}
+                {n.resolvedBy === 'edit' && <span className="mono small muted"> · auto-resolved (line changed)</span>}
                 <span className="issue"> {n.issue}</span>
                 <span className="suggestion gu">{n.suggestion}</span>
               </span>

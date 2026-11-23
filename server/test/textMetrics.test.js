@@ -89,7 +89,6 @@ test('long lines, word range, hook length, ending and unknown speakers are error
   sp.beats[2].lines[0].text = 'આ વાર્તાનો બોધ એ છે કે…'
   const c = screenplayChecks(sp)
   assert.equal(c.longLines.length, 2) // the 91-char line and the 30-word hook line
-  assert.ok(c.errors.some((e) => /Word count/.test(e)))
   assert.ok(c.errors.some((e) => /91 characters/.test(e)))
   assert.ok(c.errors.some((e) => /hook/.test(e)))
   assert.ok(c.errors.some((e) => /બોધ/.test(e)))
@@ -135,8 +134,27 @@ test('checkerNotes covers every new hard rule with a category; nothing asks for 
   sp.beats[0].lines[1].text = 'આ બધું નદી કિનારે શરૂ થયું.'
   sp.beats[1].lines[0].text = 'ઓકે, ચાલો.'
   sp.beats[2].lines[0].text = 'ચતુરાઈ હંમેશાં જીતે છે.'
+  sp.beats[1].lines[1].text = 'ક'.repeat(95)
   const { notes } = checkerNotes(sp)
   const cats = notes.map((n) => n.category)
   for (const c of ['length', 'hook', 'ending', 'language']) assert.ok(cats.includes(c), c)
   assert.ok(notes.every((n) => !/add (about|\d)/i.test(n.suggestion)))
+})
+
+test('word target scales with the source: 0.8–1.5×, clamped 120–420, at least 60 wide', async () => {
+  const { wordTarget, secondsTarget, screenplayChecks: checks, HARD_WORDS } = await import('../src/lib/textMetrics.js')
+  assert.deepEqual(wordTarget(306), [245, 420])
+  assert.deepEqual(wordTarget(200), [160, 300])
+  assert.deepEqual(wordTarget(50), [120, 180])
+  assert.deepEqual(wordTarget(1000), [360, 420])
+  assert.deepEqual(wordTarget(0), [260, 420])
+  const [a, b] = secondsTarget([120, 180])
+  assert.ok(a >= 60 && b <= 150, `short story is a 1–2 min video: ${a}–${b}`)
+  // Outside the target is a warning, not an error, unless under 100 or over 450 words.
+  const sp = validScreenplay({ bodyLines: 14 })
+  const c = checks(sp, [400, 420])
+  assert.ok(c.wordCount >= HARD_WORDS[0] && c.wordCount < 400, `words ${c.wordCount}`)
+  assert.ok(!c.errors.some((e) => /Word count/.test(e)))
+  assert.ok(c.warnings.some((w) => /Word count/.test(w)))
+  assert.ok(checks(validScreenplay({ bodyLines: 1 }), [120, 180]).errors.some((e) => /hard limit/.test(e)) || checks(validScreenplay({ bodyLines: 1 })).wordCount >= HARD_WORDS[0])
 })

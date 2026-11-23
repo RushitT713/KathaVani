@@ -1,7 +1,7 @@
 Write the screenplay for this story using the chosen treatment, for a {{targetSeconds}} second video. Spoken pace is slow (about 1.6 words per second), so every line must earn its place.
 
 Hard rules:
-1. Total {{wordRange}} Gujarati words across all lines. {{lengthPlan}}
+1. Aim for {{wordRange}} Gujarati words across all lines (about {{targetSeconds}} seconds); this is scaled to the length of the source. If the story is fully told in fewer words, stop: never pad. {{lengthPlan}}
 2. The first beat is the hook: at most 10 seconds of speech (1–2 lines, at most 12 words), and its last line ends on a question or open, unresolved tension ("?", "!" or "…"). Never a calm statement.
 3. One sentence per line, at most {{maxChars}} Gujarati characters per line (count every letter, matra and sign).
 4. Dialogue carries the story. The narrator bridges time and place and never describes what the picture already shows.
@@ -11,6 +11,8 @@ Hard rules:
 8. Logic: every action follows from the one before; cause and effect stay intact; the story's trick or turn is explained exactly as it works in the source (who holds what, who lets go of what, and why).
 9. No repetition: never 3 or more consecutive lines by the same speaker; never two lines that say the same thing.
 10. Pure spoken Gujarati. Never use these words: {{avoidWords}}. No other Hindi or English words.
+
+{{reverence}}
 
 Format:
 - `speakers`: one entry per voice. Use id `narrator` with characterKey `narrator` for the narrator; other speakers use their character key as both id and characterKey.

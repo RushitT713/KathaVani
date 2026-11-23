@@ -8,11 +8,12 @@ import mongoose from 'mongoose'
 import { config } from '../config.js'
 import { AppError, notFound, badRequest } from '../lib/errors.js'
 import { ensureProjectDirs, projectDir, storageUrl } from '../lib/files.js'
-import { staleUpdate, mergeUpdates, diffScreenplay } from '../lib/stale.js'
-import { screenplayChecks } from '../lib/textMetrics.js'
+import { screenplayChecks, wordRangeFor, secondsTarget } from '../lib/textMetrics.js'
+import { mergeAccepted } from '../lib/screenplayDiff.js'
+import { screenplayWriteUpdate } from '../pipeline/screenplayEdit.js'
 import { applyChanges } from '../lib/schemas/source.js'
 import { ScreenplaySchema } from '../lib/schemas/screenplay.js'
-import { CreateProjectBody, PatchProjectBody, PagePatchBody, SelectTreatmentBody, NoteResolvedBody, DraftBody } from '../lib/schemas/project.js'
+import { CreateProjectBody, PatchProjectBody, PagePatchBody, SelectTreatmentBody, NoteResolvedBody, DraftBody, ReviseBody, AcceptBody } from '../lib/schemas/project.js'
 import { Project, STALE_KEYS } from '../models/Project.js'
 import { Asset } from '../models/Asset.js'
 import { getSettings } from '../models/Settings.js'
@@ -45,7 +46,9 @@ export function toClient(project) {
   return {
     ...project,
     stage: currentStage(project.gates),
-    checks: project.screenplay ? screenplayChecks(project.screenplay) : null,
+    checks: project.screenplay ? screenplayChecks(project.screenplay, wordRangeFor(project)) : null,
+    // Word target scales with the source (0.8–1.5×, clamped 120–420); the runtime target follows it.
+    targets: { wordRange: wordRangeFor(project), secondsRange: secondsTarget(wordRangeFor(project)) },
   }
 }
 
@@ -222,14 +225,49 @@ projectsRouter.patch('/projects/:id/screenplay', async (req, res) => {
   const project = await getProject(req.params.id)
   if (!project.screenplay) throw badRequest('There is no screenplay to edit yet.', 'Run the draft step first.')
   const next = ScreenplaySchema.parse(req.body ?? {})
-  const { structure, textLineIds } = diffScreenplay(project.screenplay, next)
-  const checks = screenplayChecks(next)
-  const update = mergeUpdates(
-    { $set: { screenplay: { ...next, wordCount: checks.wordCount, estSeconds: checks.estSeconds } } },
-    structure ? staleUpdate(project, 'structure') : null,
-    textLineIds.length ? staleUpdate(project, 'lineText', { lineIds: textLineIds }) : null,
-  )
+  const { update } = screenplayWriteUpdate(project, next)
   const updated = await Project.findByIdAndUpdate(project._id, update, { new: true }).lean()
+  res.json({ project: toClient(updated) })
+})
+
+// AI revisions of the current screenplay: both end in a pending proposal (per-line diff) that is accepted or rejected below.
+const requireScreenplayText = (project) => {
+  if (!project.screenplay) throw badRequest('There is no screenplay yet.', 'Run the draft step first.')
+  if (project.stale?.screenplay) throw badRequest('The screenplay is stale (the source changed).', 'Re-run Analyse → Treatments → Draft first.')
+}
+
+projectsRouter.post('/projects/:id/screenplay/fix', async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireScreenplayText(project)
+  const job = await enqueueProjectJob(project._id, 'screenplay.fix')
+  res.status(202).json({ jobId: job._id })
+})
+
+projectsRouter.post('/projects/:id/screenplay/revise', async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireScreenplayText(project)
+  const { instruction } = ReviseBody.parse(req.body ?? {})
+  const job = await enqueueProjectJob(project._id, 'screenplay.revise', { instruction })
+  res.status(202).json({ jobId: job._id })
+})
+
+projectsRouter.post('/projects/:id/screenplay/proposal/accept', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const proposal = project.proposal
+  if (!proposal) throw badRequest('There is no pending proposal.', 'Run Fix with critique or Revise with note first.')
+  if ((project.screenplayVersion ?? 0) !== proposal.baseVersion) throw new AppError(409, 'proposal_stale', 'The screenplay changed after this proposal was made.', 'Reject it and run it again on the current screenplay.')
+  const { lines } = AcceptBody.parse(req.body ?? {})
+  const { wordCount: _w, estSeconds: _e, ...current } = project.screenplay
+  const accept = lines === 'all' ? 'all' : new Set(lines)
+  const merged = ScreenplaySchema.parse(mergeAccepted(current, proposal.screenplay, proposal.changes, accept))
+  const { update } = screenplayWriteUpdate(project, merged)
+  const updated = await Project.findByIdAndUpdate(project._id, update, { new: true }).lean()
+  res.json({ project: toClient(updated) })
+})
+
+projectsRouter.post('/projects/:id/screenplay/proposal/reject', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const updated = await Project.findByIdAndUpdate(project._id, { $set: { proposal: null } }, { new: true }).lean()
   res.json({ project: toClient(updated) })
 })
 
