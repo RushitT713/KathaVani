@@ -43,7 +43,7 @@ from .heights import LENGTH_DIV, WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
-COMPOSITOR_VERSION = 6  # part of the inputs hash: bump when the staging rules change
+COMPOSITOR_VERSION = 7  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
 DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
 SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
@@ -128,9 +128,10 @@ def river_band(plate: dict) -> tuple[float, float] | None:
     return (float(found["y0"]), float(found["y1"])) if found["found"] else None
 
 
-def landmark_span(paint: Image.Image, ground_y: float, scale: float, crop_x: float) -> tuple[float, float] | None:
+def landmark_span(paint: Image.Image, ground_y: float, scale: float, crop_x: float) -> tuple[float, float, float] | None:
     """Frame x-range of the biggest painted landmark standing on the ground line (the banyan's roots): the widest run of
-    columns that are densely painted just above the ground stroke. None when the plate has none."""
+    columns that are densely painted just above the ground stroke, plus the left edge of its trunk (the near-solid
+    columns 10-40 % of the plate height above the ground, around the densest one). None when the plate has none."""
     a = np.asarray(paint.getchannel("A"), np.float32) / 255 > 0.5
     y1, y0 = int(ground_y - 0.015 * paint.height), int(ground_y - 0.075 * paint.height)
     dens = a[max(0, y0):max(1, y1)].mean(axis=0)
@@ -151,7 +152,12 @@ def landmark_span(paint: Image.Image, ground_y: float, scale: float, crop_x: flo
     if not runs:
         return None
     l, r = max(runs, key=lambda r: r[1] - r[0])
-    return l * scale - crop_x, r * scale - crop_x
+    up = a[max(0, int(ground_y - 0.40 * paint.height)):max(1, int(ground_y - 0.10 * paint.height)), l:r + 1].mean(axis=0)
+    up = np.convolve(up, np.ones(5) / 5, mode="same")
+    k = int(np.argmax(up))
+    while k > 0 and up[k - 1] > 0.8 * up.max():
+        k -= 1
+    return l * scale - crop_x, r * scale - crop_x, (l + k) * scale - crop_x
 
 
 def plate_scale(paint: Image.Image, plate_ground_y: float, world_ground: float, zoom: float) -> float:
@@ -365,10 +371,10 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
             what = "base"
         elif plate and (span := landmark_span(plate["paint"], plate["groundY"], scale, pinfo.get("cropX", 0))):
             _set_facing(b, "right", mood_rgb)  # the banyan stands on the right: the biter comes at its left root
-            foot = span[0]
+            foot = span[2]  # the jaws at the trunk base
             reach = ROOT_OVERLAP * (span[1] - span[0])
             tp = {"base": ground, "cx": (span[0] + span[1]) / 2, "fig": (span[1] - span[0], 0)}
-            target = Item(kind="prop", key="painted banyan root", height_key="tree", cut=b.cut, ref_size=b.ref_size, z=0)
+            target = Item(kind="prop", key="painted banyan trunk", height_key="tree", cut=b.cut, ref_size=b.ref_size, z=0)
             what = "base"
         else:
             continue

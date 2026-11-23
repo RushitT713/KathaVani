@@ -263,3 +263,13 @@ def test_crocodile_comes_up_beside_the_bride():
     assert b[0] < c[0] < b[2]  # snout inside her right side
     assert 0 < c[3] - b[3] <= 0.02 * H  # on the bank beside her
     assert any(s.startswith("beside:") for s in info["staging"])
+
+
+def test_landmark_span_finds_the_trunk_inside_the_roots():
+    from kv_worker.media.composite import landmark_span
+    paint = Image.new("RGBA", (1000, 600), (0, 0, 0, 0))
+    d = ImageDraw.Draw(paint)
+    d.rectangle((600, 340, 900, 395), fill=(255, 255, 255, 255))  # root flare just above the ground (y 400)
+    d.rectangle((720, 150, 780, 380), fill=(255, 255, 255, 255))  # trunk
+    span = landmark_span(paint, 400, 1.0, 0)
+    assert span and abs(span[0] - 600) < 15 and abs(span[2] - 720) < 6
