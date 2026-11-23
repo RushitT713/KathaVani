@@ -296,3 +296,6 @@ Docs only (PRD v1.1, PROMPTS §1–§6, TASKS M1–M4, CLAUDE.md "Visual rules")
 - **Sprites** (`assets/sky/`, `sky.json`, with a `kind`): sun, cloud, bird_a/b, deer_a/b (ground), fish_a/b (water); a/b pairs share one crop.
 - **Steady scale:** the tallest cast member over ALL shots of a location is 20 % of the frame at wide (`ref_tallest`, in the inputs hash; COMPOSITOR_VERSION 4), so no character changes size between shots.
 - **Shot sizes:** medium/close only on s1 (medium), s16 (close), s18 (medium), s22 (close), s27 (medium); all others wide. These five carry `camera: push-in`: the key frame is the first frame at wide scale and `camera.zoomEnd` is the target M4 eases to. A hold/other camera on a medium/close shot would still hard-crop: the plan should not ask for it.
+
+## 2026-11-23 — Wide-shot scale 20 % → 32 %
+Tallest cast member of a location = 32 % of frame height at wide (`WIDE_FRAC`); a `*Length` figure stands as length / 1.95 (`LENGTH_DIV`) so a lone crocodile is ~35 % of the frame width. One scale per location and dialogue X at 35 %/65 % unchanged. The "no character taller than half the frame" cap now pulls medium/close back to ~1.56× (both effectively the same crop). s30: banyan prop dropped; crocodile swims alone, jackal walks away on the bank. COMPOSITOR_VERSION 5.

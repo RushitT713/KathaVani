@@ -4,7 +4,7 @@ wall (texture x mood colour) → plate paint → props + cast (anchor, height ta
 mood-coloured outline + shadow) → border.
 
 Scale (2026-11-23): one character scale per location. The tallest cast member of ALL the shots at a location (the
-`ref_tallest` the caller passes) is 20 % of the frame height at wide, so a character never changes size between shots
+`ref_tallest` the caller passes) is 32 % of the frame height at wide, so a character never changes size between shots
 there. The plate is a full 16:9 scene: its painted ground line is the ground row (no cropping of the painted sky).
 
 Camera (M3 review): the scene is laid out at wide scale; the shot size is a camera zoom on it (heights.ZOOM), plate and
@@ -34,11 +34,11 @@ import numpy as np
 from PIL import Image, ImageOps
 
 from .cutout import PAD, outline_shadow
-from .heights import WIDE_FRAC, ZOOM, is_length
+from .heights import LENGTH_DIV, WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
-COMPOSITOR_VERSION = 4  # part of the inputs hash: bump when the staging rules change
+COMPOSITOR_VERSION = 5  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
 DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
 SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
@@ -83,7 +83,7 @@ def tallest_key(items: list[Item], values: dict) -> str | None:
 
     def standing(k: str) -> float:
         v = values.get(k, 1.0)
-        return v / 3 if is_length(k) else v
+        return v / LENGTH_DIV if is_length(k) else v
 
     return max(cast, key=lambda i: standing(i.height_key)).height_key
 
@@ -94,7 +94,7 @@ def size_factor(item: Item, table: dict, tallest: str | None, frame_h: int = H) 
     rel = values.get(item.height_key, 1.0)
     if tallest:
         t = values.get(tallest, 1.0)
-        target = rel * WIDE_FRAC * frame_h / (t / 3 if is_length(tallest) else t)
+        target = rel * WIDE_FRAC * frame_h / (t / LENGTH_DIV if is_length(tallest) else t)
     else:
         target = rel * table["basePx"] * frame_h / table["frameH"]
     ref_w, ref_h = item.ref_size

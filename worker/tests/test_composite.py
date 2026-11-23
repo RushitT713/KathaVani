@@ -2,7 +2,10 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from kv_worker.media.composite import ANCHOR_X, GROUND_DROP, H, MARGIN, RIVER_USE, W, Item, compose_frame, inputs_hash, river_band
-from kv_worker.media.heights import SHOT_SIZE_FRAC, ZOOM
+from kv_worker.media.heights import SHOT_SIZE_FRAC, WIDE_FRAC, ZOOM
+
+CAP_ZOOM = 0.50 / WIDE_FRAC  # a single character is capped at half the frame height: the zoom is pulled back to this
+
 from kv_worker.media.plate import MOODS
 
 TABLE = {"basePx": 300.0, "frameH": 1080.0, "groundLine": 0.70, "values": {"human": 1.0, "jackal": 0.7, "crocodileLength": 1.1, "tree": 2.2, "melonPatchLength": 1.4}}
@@ -43,7 +46,7 @@ def test_ground_contact_and_shot_size_heights():
         box = placement(info, "jackal")["box"]
         assert abs(box[3] - ground) <= 1  # feet on the ground row
         assert abs(info["groundRow"] - ground) <= 1
-        assert abs((box[3] - box[1]) - frac * H) <= 2  # tallest member = 20 % x zoom
+        assert abs((box[3] - box[1]) - min(frac, 0.50) * H) <= 2  # tallest member = 32 % x zoom (capped at half the frame)
         assert abs((box[0] + box[2]) / 2 - ANCHOR_X["center"] * W) <= 1
 
 
@@ -123,6 +126,7 @@ def test_shot_size_is_a_camera_crop_plate_zooms_with_the_cast():
         _, info = compose_frame(items=[it], table=TABLE, shot_size=size, mood_rgb=MOODS["day"], plate=plate())
         scales[size] = (info["plate"]["scale"], placement(info, "jackal")["scale"])
     for size, z in ZOOM.items():
+        z = min(z, CAP_ZOOM)
         assert abs(scales[size][0] / scales["wide"][0] - z) < 0.01  # plate zooms ...
         assert abs(scales[size][1] / scales["wide"][1] - z) < 0.01  # ... by the same factor as the figures
 
@@ -228,14 +232,14 @@ def test_one_scale_per_location_not_per_shot():
     _, alone = compose_frame(items=[jackal()], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=plate(), ref_tallest="human")
     _, pair = compose_frame(items=[jackal(), tall], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=plate(), ref_tallest="human")
     assert placement(alone, "jackal")["scale"] == placement(pair, "jackal")["scale"]
-    assert abs((placement(pair, "man")["box"][3] - placement(pair, "man")["box"][1]) - 0.20 * H) <= 2  # tallest of the location = 20 %
+    assert abs((placement(pair, "man")["box"][3] - placement(pair, "man")["box"][1]) - WIDE_FRAC * H) <= 2  # tallest of the location = 32 %
 
 
 def test_push_in_starts_wide_and_records_the_target():
     it = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center")
     _, start = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "push-in", "intensity": 1}, plate=plate())
-    assert start["camera"]["zoom"] == 1.0 and start["camera"]["push"] and abs(start["camera"]["zoomEnd"] - ZOOM["close"]) < 0.01
+    assert start["camera"]["zoom"] == 1.0 and start["camera"]["push"] and abs(start["camera"]["zoomEnd"] - min(ZOOM["close"], CAP_ZOOM)) < 0.01
     _, end = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "push-in", "intensity": 1}, plate=plate(), end_view=True)
-    assert abs(end["camera"]["zoom"] - ZOOM["close"]) < 0.01 and not end["camera"]["push"]
+    assert abs(end["camera"]["zoom"] - min(ZOOM["close"], CAP_ZOOM)) < 0.01 and not end["camera"]["push"]
     _, held = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "hold", "intensity": 1}, plate=plate())
-    assert abs(held["camera"]["zoom"] - ZOOM["close"]) < 0.01  # a hold keeps its size (the plan should not ask for it)
+    assert abs(held["camera"]["zoom"] - min(ZOOM["close"], CAP_ZOOM)) < 0.01  # a hold keeps its size (the plan should not ask for it)

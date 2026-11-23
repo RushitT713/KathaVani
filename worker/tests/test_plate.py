@@ -90,9 +90,9 @@ def test_heights_scale_and_overrides():
     t = load_heights(ROOT / "assets" / "style" / "warli-heights.json", {"tree": 2.5, "groundLine": 0.72})
     assert t["values"]["jackal"] == 0.7 and t["values"]["tree"] == 2.5 and t["groundLine"] == 0.72
     assert round(base_px(t, "human", 720)) == 200  # 300 px at 1080 → 200 at 720
-    # wide shot, jackal tallest → jackal is 20 % of the frame
-    assert round(figure_px(t, "jackal", "wide", "jackal", 1080)) == 216
-    assert round(figure_px(t, "human", "medium", "jackal", 1080)) == round(0.32 * 1080 / 0.7)
+    # wide shot, jackal tallest → jackal is 32 % of the frame
+    assert round(figure_px(t, "jackal", "wide", "jackal", 1080)) == 346
+    assert round(figure_px(t, "human", "medium", "jackal", 1080)) == round(0.512 * 1080 / 0.7)
 
 
 def test_plate_band_is_the_densest_cluster_under_the_ground_stroke():

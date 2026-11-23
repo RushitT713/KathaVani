@@ -20,7 +20,7 @@ from ..errors import TaskError
 from ..ffmpeg import run
 from ..media.composite import Item, compose_frame, inputs_hash
 from ..media.contact_sheet import font
-from ..media.heights import is_length, load_heights
+from ..media.heights import LENGTH_DIV, is_length, load_heights
 from ..media.plate import MOODS
 from ..store import load_asset_image, project_dir, rel_path, save_image_asset
 
@@ -65,11 +65,11 @@ def project_heights(cfg, project: dict, characters: list[dict], props: list[dict
 
 def location_tallest(db, shot: dict, characters: dict, table: dict) -> str | None:
     """The one character scale per location: height key of the tallest cast member over ALL the shots at the location
-    (standing height; a *Length key counts a third of its length, like tallest_key)."""
+    (standing height; a *Length key counts length / LENGTH_DIV, like tallest_key)."""
     keys = {c.get("characterKey") for s in db["shots"].find({"projectId": shot["projectId"], "archived": False, "locationKey": shot["locationKey"]}) for c in s.get("cast") or []}
     hk = {(characters[k].get("heightKey") or k) for k in keys if k in characters}
     hk = {k for k in hk if k in table["values"]}
-    return max(hk, key=lambda k: table["values"][k] / 3 if is_length(k) else table["values"][k]) if hk else None
+    return max(hk, key=lambda k: table["values"][k] / LENGTH_DIV if is_length(k) else table["values"][k]) if hk else None
 
 
 def build_scene(db, storage, cfg, shot: dict):
