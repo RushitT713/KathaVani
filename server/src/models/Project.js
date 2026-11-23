@@ -50,6 +50,7 @@ const projectSchema = new mongoose.Schema(
     heights: { type: Mixed, default: {} }, // height-table overrides edited at G3 (render-time only)
     shotplan: { type: Mixed, default: null }, // { planId, model, at, checks: {errors, warnings, fixes} }
     provenance: { type: Mixed, default: {} },
+    render: { keyMoments: { type: [String], default: [] } }, // shots that get the glow + particles (M4)
   },
   { timestamps: true, minimize: false },
 )

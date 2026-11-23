@@ -1,4 +1,4 @@
-// Gate prerequisites (PRD §5). G1–G4 are validated here (G4 blockers: pipeline/storyboard.js); G5 arrives with M4.
+// Gate prerequisites (PRD §5). G1–G5 are validated here (G4 blockers: pipeline/storyboard.js, G5: pipeline/final.js).
 import { AppError } from '../lib/errors.js'
 import { screenplayChecks } from '../lib/textMetrics.js'
 import { deriveManifest } from '../lib/manifest.js'
@@ -54,6 +54,9 @@ export function approveGate(project, gate, opts = {}) {
     const blockers = g4Blockers(opts.storyboard ?? { lines: [], shots: [] })
     if (!opts.storyboard?.shots?.length) blockers.unshift('There are no shots.')
     if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G4: ${blockers.slice(0, 4).join(' ')}${blockers.length > 4 ? ' …' : ''}`, 'Voice every line, composite every key frame and approve each shot in the Storyboard.'), { details: blockers })
+  } else if (gate === 'g5') {
+    const blockers = opts.final?.blockers ?? ['The final state was not loaded.']
+    if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G5: ${blockers.join(' ')}`, 'Render the final 1080p video, export the package, then approve.'), { details: blockers })
   } else {
     throw new AppError(409, 'not_available', `${gate.toUpperCase()} is not available yet.`, 'This stage is built in a later milestone.')
   }

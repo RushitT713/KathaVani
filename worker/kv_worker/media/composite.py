@@ -170,6 +170,16 @@ def plate_layer(paint: Image.Image, texture: Image.Image, plate_ground_y: float,
     """Wall x mood colour + paint at `scale`, its ground line on `ground_row`, cropped at the camera's first frame
     (pan-right starts at the left edge, pan-left at the right edge, others centred). Rows beyond the plate repeat the
     texture's edge row with no paint."""
+    tex, pnt, info = plate_crop(paint, texture, plate_ground_y, scale, ground_row, camera)
+    wall = mood_wall(tex, mood_rgb).convert("RGBA")
+    wall.alpha_composite(pnt)
+    return wall, info
+
+
+def plate_crop(paint: Image.Image, texture: Image.Image, plate_ground_y: float, scale: float, ground_row: float,
+               camera: dict, size: tuple[int, int] = (W, H)) -> tuple[Image.Image, Image.Image, dict]:
+    """The frame-sized wall texture (L) and paint (RGBA) of plate_layer, kept apart (the renderer recolours the wall per
+    frame for mood crossfades and shimmers the river). `size` resamples the same 1920x1080 view to another size."""
     pw = paint.width * scale
     move = (camera or {}).get("move", "hold")
     x = 0.0 if move == "pan-right" else (pw - W) if move == "pan-left" else (pw - W) / 2
@@ -187,10 +197,8 @@ def plate_layer(paint: Image.Image, texture: Image.Image, plate_ground_y: float,
         if bot:
             t2.paste(texture.crop((0, paint.height - 1, paint.width, paint.height)).resize((paint.width, bot)), (0, top + paint.height))
         texture, paint, sy0, sy1 = t2, p2, sy0 + top, sy1 + top
-    box = (sx0, sy0, sx1, sy1)
-    wall = mood_wall(texture.resize((W, H), Image.BILINEAR, box=box), mood_rgb).convert("RGBA")
-    wall.alpha_composite(paint.resize((W, H), Image.LANCZOS, box=box))
-    return wall, {"scale": round(scale, 4), "plateW": round(pw), "cropX": round(x)}
+    box = (max(0.0, sx0), max(0.0, sy0), min(float(paint.width), sx1), min(float(paint.height), sy1))  # rounding guard
+    return texture.resize(size, Image.BILINEAR, box=box), paint.resize(size, Image.LANCZOS, box=box), {"scale": round(scale, 4), "plateW": round(pw), "cropX": round(x)}
 
 
 def figure_alpha(img: Image.Image) -> np.ndarray:

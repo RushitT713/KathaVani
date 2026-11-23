@@ -1,0 +1,103 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { fmtSeconds } from '../../../lib/api'
+import { useFinal, useFinalAction } from '../../../hooks/useFinal'
+import { ErrorNote, Loading, StatusChip } from '../common'
+
+const time = (d) => new Date(d).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+const mb = (b) => (b ? `${(b / 1048576).toFixed(1)} MB` : '')
+const loudText = (l) => (l ? `${l.I.toFixed(1)} LUFS · ${l.TP.toFixed(1)} dBTP` : '—')
+
+function RenderCard({ title, r, job, busy, onRender, label }) {
+  return (
+    <div className="card fin-render">
+      <div className="row wrap">
+        <span className="label">{title}</span>
+        {r && <StatusChip status={r.current ? 'approved' : 'stale'}>{r.current ? 'current' : 'older than the storyboard'}</StatusChip>}
+        <span className="header-spacer" />
+        <button className="btn sm" disabled={busy} onClick={onRender}>{r ? `Render ${label} again` : `Render ${label}`}</button>
+      </div>
+      {job && (
+        <div className="jobline" aria-live="polite">
+          <div className="bar"><i style={{ width: `${job.progress ?? 0}%` }} /></div>
+          <span>{job.status === 'queued' ? 'Queued…' : job.msg ?? 'Working…'}</span>
+        </div>
+      )}
+      {r ? (
+        <>
+          <video className="fin-video" src={r.url} controls preload="metadata" />
+          <p className="mono small">
+            {r.size?.join('×')} · {fmtSeconds(r.seconds)} · rendered in {fmtSeconds(r.renderSec)} · {loudText(r.loudness)} · {time(r.createdAt)}
+            {r.srtUrl && <> · <a href={r.srtUrl} download>subtitles.gu.srt</a></>}
+          </p>
+          {r.warnings?.length ? <div className="note warn small">{r.warnings.join(' · ')}</div> : null}
+        </>
+      ) : !job && <p className="muted small">Not rendered yet.</p>}
+    </div>
+  )
+}
+
+/** Stage 5 — Final: preview (720p) and final (1080p) renders, the export package, youtube.txt, G5 (PRD §5, FR-27–FR-34). */
+export default function FinalStage({ project }) {
+  const g4 = project.gates?.g4?.approved
+  const q = useFinal(project._id, { enabled: Boolean(g4) })
+  const act = useFinalAction(project._id)
+  const [copied, setCopied] = useState(false)
+  if (!g4) return <div className="card"><p>Locked until the Storyboard is approved (G4).</p><Link className="btn sm" to={`/dashboard/p/${project._id}/storyboard`}>Go to Storyboard</Link></div>
+  if (q.isPending) return <Loading label="Loading the final stage…" />
+  if (q.error) return <ErrorNote error={q.error} onRetry={() => q.refetch()} />
+  const d = q.data
+  const renderJob = d.jobs.find((j) => j.type === 'media.render')
+  const exportJob = d.jobs.find((j) => j.type === 'media.export')
+  const busy = act.isPending || Boolean(renderJob)
+  const g5 = project.gates?.g5?.approved
+  const final = d.renders.final
+
+  return (
+    <div className="fin-stage">
+      {d.lastFailed && !d.jobs.length && <div className="note err small"><b>Last {d.lastFailed.type === 'media.export' ? 'export' : 'render'} failed:</b> {d.lastFailed.error?.message} {d.lastFailed.error?.hint}</div>}
+      <div className="fin-grid">
+        <RenderCard title="Preview · 1280×720" label="preview" r={d.renders.preview} job={renderJob?.mode === 'preview' ? renderJob : null} busy={busy}
+          onRender={() => act.mutate({ path: '/render', body: { mode: 'preview' } })} />
+        <RenderCard title="Final · 1920×1080" label="final" r={final} job={renderJob?.mode === 'final' ? renderJob : null} busy={busy}
+          onRender={() => act.mutate({ path: '/render', body: { mode: 'final' } })} />
+      </div>
+      <ErrorNote error={act.error} />
+
+      <div className="card">
+        <div className="row wrap">
+          <span className="label">Export package</span>
+          {d.export && <StatusChip status={d.export.current ? 'approved' : 'stale'}>{d.export.current ? 'current' : 'from an older render'}</StatusChip>}
+          <span className="header-spacer" />
+          <button className="btn sm" disabled={act.isPending || Boolean(exportJob) || !final?.current}
+            title={!final?.current ? 'Render the final 1080p video first' : undefined}
+            onClick={() => act.mutate({ path: '/export' })}>{d.export ? 'Export again' : 'Export'}</button>
+        </div>
+        {exportJob && <div className="jobline"><div className="bar"><i style={{ width: `${exportJob.progress ?? 0}%` }} /></div><span>{exportJob.msg ?? 'Exporting…'}</span></div>}
+        {d.export ? (
+          <ul className="plain fin-files">
+            {d.export.files.map((f) => <li key={f.name}><a href={f.url} download={f.name}>{f.name}</a> <span className="muted small">{mb(f.bytes)}</span></li>)}
+          </ul>
+        ) : <p className="muted small">video.mp4, subtitles.gu.srt, thumbnail.jpg and youtube.txt go to <span className="mono">storage/projects/{project._id}/export/</span>.</p>}
+        {d.export?.files.some((f) => f.name === 'thumbnail.jpg') && <img className="fin-thumb" src={d.export.files.find((f) => f.name === 'thumbnail.jpg').url} alt="YouTube thumbnail" />}
+      </div>
+
+      <div className="card">
+        <div className="row">
+          <span className="label">youtube.txt</span>
+          <span className="header-spacer" />
+          <button className="btn alt sm" onClick={() => navigator.clipboard?.writeText(d.youtube).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500) })}>{copied ? 'Copied' : 'Copy'}</button>
+        </div>
+        <pre className="fin-yt gu">{d.youtube}</pre>
+      </div>
+
+      <div className="card gate-bar">
+        <span className="label">G5</span>
+        {g5 ? <StatusChip status="approved">Published package approved</StatusChip> : <span className="mono">{d.blockers.length ? `${d.blockers.length} item(s) left` : 'Ready'}</span>}
+        <span className="header-spacer" />
+        {!g5 && <button className="btn sm" disabled={d.blockers.length > 0 || act.isPending} onClick={() => act.mutate({ path: '/gates/g5/approve' })}>Approve final video</button>}
+        {!g5 && d.blockers.length > 0 && <ul className="plain small g3-blockers">{d.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}
+      </div>
+    </div>
+  )
+}

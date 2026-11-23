@@ -10,6 +10,7 @@ import ScreenplayStage from './ScreenplayStage'
 import LockedStage from './LockedStage'
 import CastStage from './cast/CastStage'
 import StoryboardStage from './storyboard/StoryboardStage'
+import FinalStage from './final/FinalStage'
 
 export default function Workspace() {
   const { id, stage } = useParams()
@@ -51,7 +52,8 @@ export default function Workspace() {
         {current.key === 'screenplay' && <ScreenplayStage project={p} />}
         {current.key === 'cast' && <CastStage project={p} />}
         {current.key === 'storyboard' && <StoryboardStage project={p} />}
-        {!['source', 'screenplay', 'cast', 'storyboard'].includes(current.key) && <LockedStage project={p} stage={current} />}
+        {current.key === 'final' && <FinalStage project={p} />}
+        {!['source', 'screenplay', 'cast', 'storyboard', 'final'].includes(current.key) && <LockedStage project={p} stage={current} />}
       </main>
       {drawerOpen && <JobsDrawer projectId={id} />}
     </div>

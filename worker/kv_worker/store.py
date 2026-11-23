@@ -59,6 +59,21 @@ def save_image_asset(db, storage_dir: Path, project_id, folder: list[str], name:
     return db["assets"].insert_one(doc).inserted_id
 
 
+def save_file_asset(db, storage_dir: Path, project_id, path: Path, *, kind: str, role: str, mime: str,
+                    slot: str | None = None, meta: dict | None = None) -> ObjectId:
+    """Insert the Asset doc of a file the worker already wrote under storage/projects/<id>/ (render, export...)."""
+    h = hashlib.sha1()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    doc = {
+        "projectId": ObjectId(str(project_id)), "kind": kind, "role": role, "path": rel_path(storage_dir, path), "mime": mime,
+        "provider": "worker", "model": f"kv_worker.{role}", "prompt": None, "refs": [], "seed": None, "origin": "generated",
+        "hash": h.hexdigest(), "slot": slot, "sourceAssetId": None, "meta": meta or {}, "createdAt": datetime.now(timezone.utc),
+    }
+    return db["assets"].insert_one(doc).inserted_id
+
+
 def load_asset_image(db, storage_dir: Path, asset_id) -> tuple[dict, Image.Image]:
     asset = db["assets"].find_one({"_id": ObjectId(str(asset_id))})
     if not asset:
