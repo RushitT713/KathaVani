@@ -18,8 +18,12 @@ Staging rules (M2 review / M3 review):
             facing); a single character stays within 40-60 %
   river:    an aquatic character in a river location stands IN the river band (stored on the plate by media.plate,
             detected from the plate paint when missing)
-  caught:   a `bite` figure's jaw tip is moved onto the hind foot of the figure it holds and it is drawn in front;
-            with nobody to hold it bites the nearest prop's base (the banyan root, s30)
+  caught:   a `bite` figure leaves the river band, comes to the bank edge (the held figure's base, a hair lower),
+            its jaw tip is moved onto the hind foot of the figure it holds and it is drawn in front;
+            with nobody to hold it clamps onto the nearest prop's base, or the painted landmark at the ground (the
+            banyan root, s29)
+  beside:   an aquatic character with a bride prop (hug, fallen bride) leaves the river, comes up on the bank edge right
+            beside her, facing her, snout touching her near side, in front
   ride:     an entry with `on: <key>` sits on that carrier's back (its base on the carrier's top edge at the rider's x)
   fit:      props shrink to fit between the borders and move fully inside the frame
 """
@@ -28,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -38,7 +43,7 @@ from .heights import LENGTH_DIV, WIDE_FRAC, ZOOM, is_length
 from .plate import mood_wall
 
 W, H = 1920, 1080
-COMPOSITOR_VERSION = 5  # part of the inputs hash: bump when the staging rules change
+COMPOSITOR_VERSION = 6  # part of the inputs hash: bump when the staging rules change
 ANCHOR_X = {"left": 0.16, "center-left": 0.33, "center": 0.50, "center-right": 0.67, "right": 0.84}
 DIALOGUE_X = (0.35, 0.65)  # two characters facing each other
 SINGLE_X = (0.40, 0.60)  # a lone character stays centre-ish
@@ -52,7 +57,9 @@ RIVER_USE = 0.14  # ... where the usable part is at most this fraction of H (x z
 RIDE_SINK = 0.08  # a rider's base sinks this fraction of the carrier's height into its back
 CAUGHT_OVERLAP = 0.06  # the jaw tip reaches this fraction of the held figure's width past its hind foot
 ROOT_OVERLAP = 0.05  # ... or this fraction of a bitten prop's width into its base
-BANK_RISE = 0.35  # a swimmer biting a prop on the bank sits at most this fraction of its height below the prop's base
+CONTACT_DROP = 0.012  # a figure in contact with another stands this fraction of H lower (in front of it) on the same bank edge
+BEHIDE_OVERLAP = 0.10  # a crocodile's snout reaches this fraction of the bride's width into her near side
+BEHIDE = re.compile(r"bride", re.I)  # props a crocodile comes up to on the bank (the hug, the fallen bride)
 PULL_OUT_ZOOM = 0.06  # pull-out starts zoomed in by 6 % x intensity (key frame = first frame)
 NO_FACE_SWAP = {"walk_in", "walk_out", "hop", "jab"}  # moving away / lunging: keep the planned facing
 
@@ -121,6 +128,32 @@ def river_band(plate: dict) -> tuple[float, float] | None:
     return (float(found["y0"]), float(found["y1"])) if found["found"] else None
 
 
+def landmark_span(paint: Image.Image, ground_y: float, scale: float, crop_x: float) -> tuple[float, float] | None:
+    """Frame x-range of the biggest painted landmark standing on the ground line (the banyan's roots): the widest run of
+    columns that are densely painted just above the ground stroke. None when the plate has none."""
+    a = np.asarray(paint.getchannel("A"), np.float32) / 255 > 0.5
+    y1, y0 = int(ground_y - 0.015 * paint.height), int(ground_y - 0.075 * paint.height)
+    dens = a[max(0, y0):max(1, y1)].mean(axis=0)
+    dens = np.convolve(dens, np.ones(9) / 9, mode="same") > 0.40
+    runs, start, gap = [], None, 0
+    for x, on in enumerate(dens):
+        if on:
+            start = x if start is None else start
+            gap = 0
+        elif start is not None:
+            gap += 1
+            if gap > 14:
+                runs.append((start, x - gap))
+                start, gap = None, 0
+    if start is not None:
+        runs.append((start, len(dens) - 1 - gap))
+    runs = [r for r in runs if r[1] - r[0] >= 0.03 * paint.width]
+    if not runs:
+        return None
+    l, r = max(runs, key=lambda r: r[1] - r[0])
+    return l * scale - crop_x, r * scale - crop_x
+
+
 def plate_scale(paint: Image.Image, plate_ground_y: float, world_ground: float, zoom: float) -> float:
     """Wide scale puts the plate's ground line on the world ground row; the camera zoom multiplies it."""
     return max(world_ground / max(1.0, plate_ground_y) * zoom, W / paint.width)
@@ -182,6 +215,11 @@ def _paste_clipped(frame: Image.Image, spr: Image.Image, x: int, y: int) -> None
     if sx0 >= sx1 or sy0 >= sy1:
         return
     frame.alpha_composite(spr.crop((sx0, sy0, sx1, sy1)), (max(0, x), max(0, y)))
+
+
+def standing_others(items: list[Item], me: Item) -> bool:
+    """Another cast member that is not a biter or rider (a hug is a two-figure scene only when nobody else is there)."""
+    return any(i.kind == "cast" and i is not me and i.on is None for i in items)
 
 
 def jaw_tip_x(alpha: np.ndarray, facing: str) -> int:
@@ -250,6 +288,13 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
         zoom = 1.0
         staging.append(f"push-in: starts wide, eases to {zoom_end:.2f}")
 
+    # a biter that has someone / something to grab, and a crocodile beside a bride, is on the bank edge, not in the river
+    bride = next((p for p in items if p.kind == "prop" and BEHIDE.search(p.key)), None)
+    beside = [i for i in items if i.kind == "cast" and i.river and i.behavior != "bite" and i.on is None and bride and not standing_others(items, i)]
+    for it in items:
+        if it.kind == "cast" and it.river and (it.behavior == "bite" or it in beside):
+            it.river = False
+
     # 2. ground row: lower as the camera moves in (cuts empty wall above); a river band in use stays on screen
     ground = world_ground + (GROUND_DROP.get(shot_size, 0.0) * H if zoom > 1.0 else 0.0)
     scale = plate_scale(plate["paint"], plate["groundY"], world_ground, zoom) if plate else None
@@ -317,14 +362,34 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
             _set_facing(b, "right" if tp["cx"] >= bp["cx"] else "left", mood_rgb)
             foot = tp["cx"] - tp["fig"][0] / 2 + hind_foot_x(tp["alpha"], b.facing)  # near side of its base
             reach = ROOT_OVERLAP * tp["fig"][0] * (1 if b.facing == "right" else -1)
-            bp["base"] = min(bp["base"], tp["base"] + BANK_RISE * bp["fig"][1])  # a swimmer rises to the bank to bite
+            what = "base"
+        elif plate and (span := landmark_span(plate["paint"], plate["groundY"], scale, pinfo.get("cropX", 0))):
+            _set_facing(b, "right", mood_rgb)  # the banyan stands on the right: the biter comes at its left root
+            foot = span[0]
+            reach = ROOT_OVERLAP * (span[1] - span[0])
+            tp = {"base": ground, "cx": (span[0] + span[1]) / 2, "fig": (span[1] - span[0], 0)}
+            target = Item(kind="prop", key="painted banyan root", height_key="tree", cut=b.cut, ref_size=b.ref_size, z=0)
             what = "base"
         else:
             continue
+        bp["base"] = tp["base"] + CONTACT_DROP * H  # on the bank edge, a hair in front of what it holds
         b_left = foot + reach - jaw_tip_x(bp["alpha"], b.facing)
         bp["cx"] = b_left + bp["fig"][0] / 2 + b.offset[0]
         b.z = max(b.z, target.z + 0.5)
         staging.append(f"caught: {b.key} jaw on {target.key} {what}, in front (z {b.z} vs {target.z})")
+
+    # 5b. beside: a crocodile comes up on the bank right beside the bride, snout touching her near side, in front
+    for c in beside:
+        bp, tp = c.placed, bride.placed
+        side = 1 if bp["cx"] >= tp["cx"] else -1  # which side of her it is on
+        _set_facing(c, "left" if side > 0 else "right", mood_rgb)
+        edge = tp["cx"] + side * tp["fig"][0] / 2
+        tip = edge - side * BEHIDE_OVERLAP * tp["fig"][0]
+        c_left = tip - jaw_tip_x(bp["alpha"], c.facing)
+        bp["cx"] = c_left + bp["fig"][0] / 2 + c.offset[0]
+        bp["base"] = tp["base"] + CONTACT_DROP * H + c.offset[1]
+        c.z = max(c.z, bride.z + 0.5)
+        staging.append(f"beside: {c.key} on the bank next to {bride.key}, snout on her {'right' if side > 0 else 'left'} side, in front")
 
     # 6. ride: rider base on the carrier's back, drawn just above the carrier
     for r in [i for i in items if i.on]:

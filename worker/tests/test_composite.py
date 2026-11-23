@@ -243,3 +243,23 @@ def test_push_in_starts_wide_and_records_the_target():
     assert abs(end["camera"]["zoom"] - min(ZOOM["close"], CAP_ZOOM)) < 0.01 and not end["camera"]["push"]
     _, held = compose_frame(items=[it], table=TABLE, shot_size="close", mood_rgb=MOODS["day"], camera={"move": "hold", "intensity": 1}, plate=plate())
     assert abs(held["camera"]["zoom"] - min(ZOOM["close"], CAP_ZOOM)) < 0.01  # a hold keeps its size (the plan should not ask for it)
+
+
+def test_caught_biter_leaves_the_river_for_the_bank_edge():
+    jackal = Item(kind="cast", key="jackal", height_key="jackal", cut=figure(), ref_size=(100, 200), anchor="center", z=1, behavior="talk")
+    crocodile = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), anchor="left", z=1, behavior="bite", river=True)
+    _, info = compose_frame(items=[jackal, crocodile], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=river_plate())
+    j, c = placement(info, "jackal")["box"], placement(info, "crocodile")["box"]
+    assert 0 < c[3] - j[3] <= 0.02 * H  # base on the jackal's bank edge, a hair in front
+    assert info["placements"][-1]["key"] == "crocodile"
+    assert not any(s.startswith("river:") for s in info["staging"])
+
+
+def test_crocodile_comes_up_beside_the_bride():
+    bride = Item(kind="prop", key="bride_dummy", height_key="human", cut=figure(120, 240), ref_size=(120, 240), anchor="center-left")
+    crocodile = Item(kind="cast", key="crocodile", height_key="crocodileLength", cut=croc(), ref_size=(300, 60), anchor="center-right", facing="left", river=True, behavior="talk")
+    _, info = compose_frame(items=[bride, crocodile], table=TABLE, shot_size="wide", mood_rgb=MOODS["day"], plate=river_plate())
+    b, c = placement(info, "bride_dummy")["box"], placement(info, "crocodile")["box"]
+    assert b[0] < c[0] < b[2]  # snout inside her right side
+    assert 0 < c[3] - b[3] <= 0.02 * H  # on the bank beside her
+    assert any(s.startswith("beside:") for s in info["staging"])

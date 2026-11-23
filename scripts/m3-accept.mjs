@@ -210,9 +210,12 @@ async function accept() {
   const changed = v2.lines.filter((l) => assets0[l.id] !== l.url).map((l) => l.id)
   const s2 = v2.shots.find((s) => s.shotId === shotOf.shotId)
   const u2 = (await api('GET', '/settings/usage')).usage
-  ok('exactly one TTS request', (u2.geminiTtsReq ?? 0) - tts0 === 1, `${(u2.geminiTtsReq ?? 0) - tts0} request(s)`)
+  // 0 requests is right when an earlier accept run already voiced the same edited text (raw take cached by hash).
+  ok('at most one TTS request', (u2.geminiTtsReq ?? 0) - tts0 <= 1, `${(u2.geminiTtsReq ?? 0) - tts0} request(s)${(u2.geminiTtsReq ?? 0) === tts0 ? ' (take cached from an earlier run)' : ''}`)
   ok('only that line has a new take', changed.length === 1 && changed[0] === target, changed.join(','))
-  ok(`${shotOf.shotId} duration follows the new audio`, s2.durationSec !== shotOf.durationSec && !s2.estimated, `${shotOf.durationSec} → ${s2.durationSec} s`)
+  // The planned seconds are a floor (FR-23: max(planned, speech + 0.95 s)), so a short shot can keep its length; test the audio-derived part.
+  const need = (s) => Math.round((s.speechSec + 0.95) * 100) / 100
+  ok(`${shotOf.shotId} speech follows the new audio; duration = max(planned, speech + padding)`, s2.speechSec !== shotOf.speechSec && !s2.estimated && s2.seconds >= need(s2) - 0.01, `speech ${shotOf.speechSec} → ${s2.speechSec} s; shot ${shotOf.seconds} → ${s2.seconds} s`)
   // revert: the original take's raw file is reused (same hash) → no request
   line.text = original
   await api('PATCH', `/projects/${PID}/screenplay`, spBody)
@@ -241,7 +244,9 @@ async function report() {
   for (const s of caught) {
     const bite = s.cast.find((c) => c.behavior === 'bite')
     const other = s.cast.find((c) => c !== bite)
-    if (other && bite.z <= other.z) console.log(`  note: ${s.shotId} has the crocodile BEHIND the ${other.characterKey} (z ${bite.z} vs ${other.z}); the caught rule wants it in front — left as planned for review`)
+    // The compositor draws the biter in front whatever the planned z; check the drawn order of the key frame.
+    const order = (s.frameMeta?.placements ?? []).map((p) => p.key)
+    if (other && order.indexOf(bite.characterKey) < order.indexOf(other.characterKey)) console.log(`  note: ${s.shotId} draws the crocodile BEHIND the ${other.characterKey}; the caught rule wants it in front`)
   }
   console.log(`storyboard sheet: storage/${sheet.sheet} (${sheet.shots} shots, ${sheet.missingFrames} without a frame)`)
   await record({ phase: 'report', totals: t, calibration: v.calibration, sheet })
