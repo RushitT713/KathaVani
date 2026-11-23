@@ -439,3 +439,4 @@ ul.plain { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex
 .fin-files { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; }
 .fin-thumb { width: min(100%, 360px); display: block; border: 1px solid var(--line); }
 .fin-yt { white-space: pre-wrap; font-family: "Noto Sans Gujarati", sans-serif; font-size: .9rem; background: var(--paper2); padding: 10px 12px; max-height: 320px; overflow: auto; margin: 8px 0 0; }
+.fin-stage .gate-bar .label { margin-right: 8px; }

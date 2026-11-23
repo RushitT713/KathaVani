@@ -5,7 +5,7 @@ import { useFinal, useFinalAction } from '../../../hooks/useFinal'
 import { ErrorNote, Loading, StatusChip } from '../common'
 
 const time = (d) => new Date(d).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const mb = (b) => (b ? `${(b / 1048576).toFixed(1)} MB` : '')
+const mb = (b) => (!b ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`)
 const loudText = (l) => (l ? `${l.I.toFixed(1)} LUFS · ${l.TP.toFixed(1)} dBTP` : '—')
 
 function RenderCard({ title, r, job, busy, onRender, label }) {
@@ -93,7 +93,7 @@ export default function FinalStage({ project }) {
 
       <div className="card gate-bar">
         <span className="label">G5</span>
-        {g5 ? <StatusChip status="approved">Published package approved</StatusChip> : <span className="mono">{d.blockers.length ? `${d.blockers.length} item(s) left` : 'Ready'}</span>}
+        {g5 ? <StatusChip status="approved">Published package approved</StatusChip> : <span className="mono">{d.blockers.length ? `${d.blockers.length} item(s) left` : 'Ready to approve'}</span>}
         <span className="header-spacer" />
         {!g5 && <button className="btn sm" disabled={d.blockers.length > 0 || act.isPending} onClick={() => act.mutate({ path: '/gates/g5/approve' })}>Approve final video</button>}
         {!g5 && d.blockers.length > 0 && <ul className="plain small g3-blockers">{d.blockers.map((b) => <li key={b}>{b}</li>)}</ul>}

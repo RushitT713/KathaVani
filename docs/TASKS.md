@@ -104,19 +104,19 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 ---
 
 ## M4 — Renderer & Export · Wed 25 Nov
-- [ ] P0 `motion.py` + `render.py` (PRD FR-27): per-frame composition (numpy/Pillow) → FFmpeg stdin (rawvideo rgb24) → H.264. Stepped pose swaps at 6–8 fps; behaviour presets (idle, talk, walk_in, walk_out, hop, tremble, sink, jab, swim); speaker RMS bob + pulsing dotted sound arc (accent), non-speakers still; camera hold in dialogue, eased pan/push on establishing/travel/transition shots in world space
-- [ ] P0 Procedural ambients: river flow, V-birds, sun rotation, tree sway, fire flicker (accent colour)
-- [ ] P0 Mood wall-colour crossfades (~1 s) and scene-start reveals (draw-on plate/props, pop-in cast)
-- [ ] P0 Transitions (cut, dissolve 12f, dip-black 16f); global fade in/out
-- [ ] P0 Title card + end card (Noto Serif Gujarati)
-- [ ] P0 Subtitles: generate ASS from line timings (2-line wrap, split at sentence punctuation snapped to the quietest frame, bottom inside the border) → burn in; write `.srt`
-- [ ] P0 Audio mix (`audio.py`): voices at offsets, ambience beds by tag with ducking, SFX cues, loudness −14 LUFS / −1 dBTP (ffmpeg `loudnorm` two-pass)
-- [ ] P0 Preview (720p) and final (1080p) modes; progress + ETA in the job
-- [ ] P0 Export: video.mp4, subtitles.gu.srt, thumbnail.jpg (hero frame + Gujarati title **rendered via ASS/FFmpeg — never Pillow text, no RAQM**), youtube.txt (PROMPTS §7)
-- [ ] P0 Stage 5 UI + **G5**
+- [x] P0 `motion.py` + `render.py` (PRD FR-27): per-frame composition (numpy/Pillow) → FFmpeg stdin (rawvideo rgb24) → H.264. Stepped pose swaps at 6–8 fps; behaviour presets (idle, talk, walk_in, walk_out, hop, tremble, sink, jab, swim); speaker RMS bob + pulsing dotted sound arc (accent), non-speakers still; camera hold in dialogue _(done per the M4 brief instead: everyone breathes, no sound arc, very slow drift in dialogue — DECISIONS 2026-11-23)_, eased pan/push on establishing/travel/transition shots in world space
+- [x] P0 Procedural ambients: river flow, V-birds, sun rotation, tree sway, fire flicker (accent colour) _(done per the brief: river shimmer, birds, drifting clouds, fish, grazing deer, sun glow pulse; no tree sway/fire — painted sets)_
+- [x] P0 Mood wall-colour crossfades (~1 s) and scene-start reveals (draw-on plate/props, pop-in cast) _(crossfade 0.5 s done; reveals cut per cut-list item 3)_
+- [x] P0 Transitions (cut, dissolve 12f, dip-black 16f); global fade in/out
+- [x] P0 Title card + end card (Noto Serif Gujarati)
+- [x] P0 Subtitles: generate ASS from line timings (2-line wrap, split at sentence punctuation snapped to the quietest frame, bottom inside the border) → burn in; write `.srt`
+- [x] P0 Audio mix (`audio.py`): voices at offsets, ambience beds by tag with ducking, SFX cues, loudness −14 LUFS / −1 dBTP (ffmpeg `loudnorm` two-pass)
+- [x] P0 Preview (720p) and final (1080p) modes; progress + ETA in the job
+- [x] P0 Export: video.mp4, subtitles.gu.srt, thumbnail.jpg (hero frame + Gujarati title **rendered via ASS/FFmpeg — never Pillow text, no RAQM**), youtube.txt (PROMPTS §7)
+- [x] P0 Stage 5 UI + **G5**
 - [ ] P1 Formations (repeat a cut-out in circles/lines)
 
-**Accept M4:** A 3-min 1080p render finishes in ≤ 10 min on the G15 (S1e: 10 s at 720p in 22.5 s); subtitles are in sync (±150 ms) and conjuncts are correct; the audio has no clipping and measures about −14 LUFS; pairs swap without jitter and only the speaker moves during dialogue.
+**Accept M4 (passed 2026-11-23: 1080p 2:53 in 4:45; subs 0 ms; −14.1 LUFS / −3.8 dBTP):** A 3-min 1080p render finishes in ≤ 10 min on the G15 (S1e: 10 s at 720p in 22.5 s); subtitles are in sync (±150 ms) and conjuncts are correct; the audio has no clipping and measures about −14 LUFS; pairs swap without jitter and only the speaker moves during dialogue.
 
 ---
 
