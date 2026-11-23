@@ -27,6 +27,9 @@ const shotSchema = new mongoose.Schema(
     durationSec: { type: Number, default: null },
     interaction: { needed: { type: Boolean, default: false }, description: { type: String, default: '' }, assetId: { type: mongoose.Schema.Types.ObjectId, default: null } },
     frameAssetId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    // Manual AI motion clip (the S2i API path is parked): when set, the renderer uses it as the shot's picture; null = procedural.
+    motionClip: { assetId: { type: mongoose.Schema.Types.ObjectId, default: null }, forFrameAssetId: { type: mongoose.Schema.Types.ObjectId, default: null }, originalName: { type: String, default: null }, uploadedAt: { type: Date, default: null } },
+    cleanFrameAssetId: { type: mongoose.Schema.Types.ObjectId, default: null }, // key frame without border (input for the motion tool)
     approved: { type: Boolean, default: false },
     stale: { type: Boolean, default: false },
   },

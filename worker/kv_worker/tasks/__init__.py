@@ -4,7 +4,7 @@ from .cast import media_contact_sheet, media_cutout, media_plate
 from .dev_echo import dev_echo
 from .audio import audio_post, audio_split
 from .render import media_export, media_render
-from .storyboard import media_keyframe, media_storyboard_sheet
+from .storyboard import media_clean_frame, media_keyframe, media_storyboard_sheet
 
 TASKS = {
     "dev.echo": dev_echo,
@@ -14,6 +14,7 @@ TASKS = {
     "audio.post": audio_post,
     "audio.split": audio_split,
     "media.keyframe": media_keyframe,
+    "media.clean_frame": media_clean_frame,
     "media.storyboard_sheet": media_storyboard_sheet,
     "media.render": media_render,
     "media.export": media_export,

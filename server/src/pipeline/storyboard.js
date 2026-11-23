@@ -53,24 +53,26 @@ export async function loadStoryboard(project) {
     getSettings(),
     LineAudio.find({ projectId: project._id }).lean(),
     Shot.find({ projectId: project._id, archived: false }).sort({ order: 1 }).lean(),
-    Job.find({ projectId: project._id, status: { $in: queue.ACTIVE_STATUSES }, type: { $in: ['voice.line', 'voice.group', 'audio.post', 'audio.split', 'media.keyframe', 'media.storyboard_sheet'] } }, { type: 1, status: 1, payload: 1, pausedUntil: 1, progress: 1, error: 1 }).lean(),
+    Job.find({ projectId: project._id, status: { $in: queue.ACTIVE_STATUSES }, type: { $in: ['voice.line', 'voice.group', 'audio.post', 'audio.split', 'media.keyframe', 'media.clean_frame', 'media.storyboard_sheet'] } }, { type: 1, status: 1, payload: 1, pausedUntil: 1, progress: 1, error: 1 }).lean(),
   ])
   const voices = speakerVoices(project.screenplay, characters, settings)
   const states = lineStates(project.screenplay, voices, audios, model)
 
   const lineJobs = {}
   const frameJobs = {}
+  const cleanJobs = {}
   for (const j of activeJobs) {
     const info = { _id: j._id, type: j.type, status: j.status, pausedUntil: j.pausedUntil, error: j.error?.message ?? null }
     if (j.payload?.lineId) lineJobs[j.payload.lineId] = info
     for (const id of j.payload?.lineIds ?? []) lineJobs[id] = info
     for (const l of j.payload?.lines ?? []) lineJobs[l.lineId] = info
     if (j.type === 'media.keyframe' && j.payload?.shotId) frameJobs[j.payload.shotId] = { _id: j._id, status: j.status }
+    if (j.type === 'media.clean_frame' && j.payload?.shotId) cleanJobs[j.payload.shotId] = { _id: j._id, status: j.status }
   }
 
   const ids = new Set()
   for (const s of states) for (const k of ['assetId', 'rawAssetId']) if (s.audio?.[k]) ids.add(String(s.audio[k]))
-  for (const s of shots) if (s.frameAssetId) ids.add(String(s.frameAssetId))
+  for (const s of shots) for (const k of [s.frameAssetId, s.cleanFrameAssetId, s.motionClip?.assetId]) if (k) ids.add(String(k))
   const assets = Object.fromEntries((await Asset.find({ _id: { $in: [...ids] } }, { path: 1, durationSec: 1, origin: 1, meta: 1, createdAt: 1 }).lean()).map((a) => [String(a._id), a]))
 
   const lineDur = new Map(states.filter((s) => s.status === 'ready').map((s) => [s.line.id, s.audio.durationSec]))
@@ -88,8 +90,13 @@ export async function loadStoryboard(project) {
     const d = shotDuration(s, lineDur)
     if ((s.durationSec ?? null) !== d.durationSec) writes.push({ updateOne: { filter: { _id: s._id }, update: { $set: { durationSec: d.durationSec } } } })
     const frame = s.frameAssetId ? assets[String(s.frameAssetId)] : null
+    const clean = s.cleanFrameAssetId ? assets[String(s.cleanFrameAssetId)] : null
+    const cleanCurrent = Boolean(clean) && !s.stale && String(clean.meta?.forFrameAssetId ?? '') === String(s.frameAssetId ?? '')
+    const clip = s.motionClip?.assetId ? assets[String(s.motionClip.assetId)] : null
     return {
-      ...s, durationSec: d.durationSec, seconds: d.seconds, estimated: d.estimated, speechSec: d.speechSec, missingLines: d.missing,
+      ...s, cleanFrameUrl: cleanCurrent ? assetUrl(clean) : null, cleanFrameJob: cleanJobs[s.shotId] ?? null,
+      motionClipView: clip ? { url: assetUrl(clip), name: s.motionClip.originalName, uploadedAt: s.motionClip.uploadedAt, outdated: String(s.motionClip.forFrameAssetId ?? '') !== String(s.frameAssetId ?? '') } : null,
+      durationSec: d.durationSec, seconds: d.seconds, estimated: d.estimated, speechSec: d.speechSec, missingLines: d.missing,
       lineOffsets: lineOffsets(s, lineDur), frameUrl: assetUrl(frame), frameMeta: frame?.meta ?? null, frameJob: frameJobs[s.shotId] ?? null,
     }
   })

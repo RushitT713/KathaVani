@@ -1,6 +1,7 @@
 """Storyboard tasks (runner "py", M3):
 
 media.keyframe         {projectId, shotId}  composite the shot's first frame (FR-24) → Asset role keyframe → shot.frameAssetId
+media.clean_frame      {projectId, shotId}  the key frame WITHOUT border/subtitles (input for an external image-to-video tool) → Asset role keyframe-clean → shot.cleanFrameAssetId
 media.storyboard_sheet {projectId, name?}   every shot's key frame + its subtitle line → review/<name>.png
 
 Gujarati is never drawn with Pillow (no RAQM): the sheet's subtitles are burned in by one FFmpeg ASS pass.
@@ -167,6 +168,25 @@ def media_keyframe(payload: dict, ctx) -> dict:
     for w in warnings:
         ctx.log(w, "warn")
     return {"shotId": shot["shotId"], "assetId": str(aid), "attached": current, "staging": info["staging"], "warnings": warnings, "ms": meta["ms"]}
+
+
+def media_clean_frame(payload: dict, ctx) -> dict:
+    """Same composition as the key frame (same placements, camera start, mood) with no border: the picture a motion
+    clip is generated from. Subtitles are never part of a key frame."""
+    db, cfg = ctx.jobs.database, ctx.config
+    pid = ObjectId(payload["projectId"])
+    shot = db["shots"].find_one({"projectId": pid, "archived": False, "shotId": payload["shotId"]})
+    if not shot:
+        return {"skipped": "shot not found (re-planned?)"}
+    _project, items, plate, table, _sources, warnings, ref = build_scene(db, cfg.storage_dir, cfg, shot)
+    mood = MOODS.get(shot.get("mood") or "day", MOODS["day"])
+    frame, info = compose_frame(items=items, table=table, shot_size=shot.get("shotSize") or "wide", mood_rgb=mood,
+                                camera=shot.get("camera"), plate=plate, border=None, purpose=shot.get("purpose"), ref_tallest=ref)
+    for_frame = shot.get("frameAssetId")
+    aid = save_image_asset(db, cfg.storage_dir, pid, ["frames"], f"{shot['shotId']}-clean-{int(time.time() * 1000)}.png", frame.convert("RGB"),
+                           role="keyframe-clean", slot=f"shot:{shot['shotId']}:clean", meta={"forFrameAssetId": str(for_frame) if for_frame else None, "staging": info["staging"], "warnings": warnings})
+    db["shots"].update_one({"_id": shot["_id"]}, {"$set": {"cleanFrameAssetId": aid}})
+    return {"shotId": shot["shotId"], "assetId": str(aid)}
 
 
 # ── Storyboard review sheet ─────────────────────────────────────────────────────────────────────────────────────────

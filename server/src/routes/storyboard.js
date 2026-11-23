@@ -9,6 +9,9 @@ import { config } from '../config.js'
 import { AppError, badRequest, notFound } from '../lib/errors.js'
 import { Asset } from '../models/Asset.js'
 import { Character } from '../models/Character.js'
+import { Location } from '../models/Location.js'
+import { readFile } from 'node:fs/promises'
+import { motionPrompt } from '../lib/motionPrompt.js'
 import { getSettings } from '../models/Settings.js'
 import { lineSpec, speakerVoices } from '../lib/lineVoice.js'
 import { Job } from '../models/Job.js'
@@ -23,6 +26,14 @@ import { enqueuePost } from '../pipeline/voiceLines.js'
 import { getProject } from './projects.js'
 
 export const storyboardRouter = Router()
+
+const CLIP_TYPES = { 'video/mp4': '.mp4', 'video/webm': '.webm' }
+const clipUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 150 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, file.mimetype in CLIP_TYPES),
+})
+const S2I_PROMPTS = path.resolve(config.storageDir, '..', 'scripts', 'spikes', 's2i', 'prompts.json')
 
 const AUDIO_TYPES = { 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/wave': '.wav', 'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/ogg': '.ogg', 'audio/webm': '.webm', 'audio/x-m4a': '.m4a', 'audio/mp4': '.m4a' }
 const upload = multer({
@@ -163,6 +174,53 @@ storyboardRouter.post('/projects/:id/shots/:shotId/approve', async (req, res) =>
   if (!shot) throw notFound(`Shot ${req.params.shotId}`, 'Reload the storyboard.')
   if (approved && (!shot.frameAssetId || shot.stale)) throw badRequest(`Shot ${shot.shotId} has no current key frame.`, 'Wait for the frame to be composited, then approve.')
   await Shot.updateOne({ _id: shot._id }, { $set: { approved } })
+  res.json(await loadStoryboard(project))
+})
+
+// ── Manual AI motion clip (per shot; the deAPI S2i path is parked, see DECISIONS) ─────────────────────────────────
+async function shotOr404(project, shotId) {
+  const shot = await Shot.findOne({ projectId: project._id, archived: false, shotId }).lean()
+  if (!shot) throw notFound(`Shot ${shotId}`, 'Reload the storyboard.')
+  return shot
+}
+
+/** The prompt to paste into the video tool: the saved S2i prompt for the shot, else one built from the shot plan. */
+storyboardRouter.get('/projects/:id/shots/:shotId/motion-prompt', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const shot = await shotOr404(project, req.params.shotId)
+  const loc = await Location.findOne({ projectId: project._id, key: shot.locationKey }, { painted: 1 }).lean()
+  const saved = await readFile(S2I_PROMPTS, 'utf8').then((t) => JSON.parse(t).shots?.[shot.shotId] ?? null).catch(() => null)
+  res.json(motionPrompt({ shot, painted: loc?.painted ?? [], saved }))
+})
+
+/** Clean key frame (no border, no subtitles): a py job; the storyboard view carries cleanFrameUrl once it is current. */
+storyboardRouter.post('/projects/:id/shots/:shotId/clean-frame', async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireG3(project)
+  const shot = await shotOr404(project, req.params.shotId)
+  const active = await Job.findOne({ projectId: project._id, type: 'media.clean_frame', 'payload.shotId': shot.shotId, status: { $in: queue.ACTIVE_STATUSES }, cancelRequested: { $ne: true } }).lean()
+  const job = active ?? await queue.enqueue({ type: 'media.clean_frame', runner: 'py', projectId: project._id, payload: { projectId: String(project._id), shotId: shot.shotId }, maxAttempts: 2 })
+  res.status(202).json({ jobId: job._id })
+})
+
+storyboardRouter.post('/projects/:id/shots/:shotId/motion-clip', clipUpload.single('clip'), async (req, res) => {
+  const project = await getProject(req.params.id)
+  const shot = await shotOr404(project, req.params.shotId)
+  if (!req.file) throw badRequest('No video received.', 'Upload an MP4 or WebM file (field "clip", up to 150 MB).')
+  const file = await writeProjectFile(project._id, ['motion'], `${shot.shotId}-clip-${Date.now()}${CLIP_TYPES[req.file.mimetype]}`, req.file.buffer)
+  const asset = await Asset.create({
+    projectId: project._id, kind: 'video', role: 'motion-clip', path: file.rel, mime: req.file.mimetype, origin: 'uploaded', originalName: req.file.originalname,
+    hash: `upload:${sha1(req.file.buffer)}`, slot: `shot:${shot.shotId}:motion`, meta: { forFrameAssetId: shot.frameAssetId ?? null },
+  })
+  await Shot.updateOne({ _id: shot._id }, { $set: { motionClip: { assetId: asset._id, forFrameAssetId: shot.frameAssetId ?? null, originalName: req.file.originalname, uploadedAt: new Date() } } })
+  res.json(await loadStoryboard(project))
+})
+
+/** Back to the procedural animation. The uploaded file and its Asset stay on disk (nothing is deleted). */
+storyboardRouter.delete('/projects/:id/shots/:shotId/motion-clip', async (req, res) => {
+  const project = await getProject(req.params.id)
+  const shot = await shotOr404(project, req.params.shotId)
+  await Shot.updateOne({ _id: shot._id }, { $set: { motionClip: { assetId: null, forFrameAssetId: null, originalName: null, uploadedAt: null } } })
   res.json(await loadStoryboard(project))
 })
 

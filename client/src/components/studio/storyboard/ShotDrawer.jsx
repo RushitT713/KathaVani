@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { api } from '../../../lib/api'
 import { useStoryboardAction, playUrl } from '../../../hooks/useStoryboard'
 import { ErrorNote, StatusChip } from '../common'
 import { ANCHORS, BEHAVIORS, MOODS, MOVES, POSES, SIZES, TRANSITIONS } from '../../../lib/shotOptions'
@@ -78,6 +79,86 @@ function LineRow({ projectId, line }) {
       </div>
       <ErrorNote error={act.error} />
     </li>
+  )
+}
+
+/** Manual AI motion clip: the picture layer of this shot comes from an uploaded video instead of the procedural animation. */
+function MotionClip({ projectId, shot }) {
+  const act = useStoryboardAction(projectId)
+  const file = useRef(null)
+  const [copied, setCopied] = useState(null)
+  const [promptErr, setPromptErr] = useState(null)
+  const wantClean = useRef(false)
+  const clip = shot.motionClipView
+  const cleanBusy = Boolean(shot.cleanFrameJob)
+  const frameReady = Boolean(shot.frameUrl) && !shot.stale
+
+  useEffect(() => {
+    // the clean frame was requested and is now ready → start the download once
+    if (wantClean.current && shot.cleanFrameUrl && !cleanBusy) {
+      wantClean.current = false
+      const a = document.createElement('a')
+      a.href = shot.cleanFrameUrl
+      a.download = `${shot.shotId}-clean.png`
+      a.click()
+    }
+  }, [shot.cleanFrameUrl, cleanBusy, shot.shotId])
+
+  const cleanFrame = () => {
+    if (shot.cleanFrameUrl) {
+      const a = document.createElement('a')
+      a.href = shot.cleanFrameUrl
+      a.download = `${shot.shotId}-clean.png`
+      a.click()
+    } else {
+      wantClean.current = true
+      act.mutate({ path: `/shots/${shot.shotId}/clean-frame` })
+    }
+  }
+  const copyPrompt = async () => {
+    setPromptErr(null)
+    try {
+      const { prompt, source } = await api(`/projects/${projectId}/shots/${shot.shotId}/motion-prompt`)
+      await navigator.clipboard.writeText(prompt)
+      setCopied(source)
+      setTimeout(() => setCopied(null), 3000)
+    } catch (e) {
+      setPromptErr(e)
+    }
+  }
+
+  return (
+    <section>
+      <h3 className="label">AI motion clip</h3>
+      <p className="muted small">Optional. Make a clip from the clean key frame in any image-to-video tool, then upload it: it replaces the procedural animation for this shot. Border, subtitles, voices and ambience are added as usual.</p>
+      <div className="row wrap small">
+        <button className="btn alt sm" disabled={!frameReady || cleanBusy || act.isPending} onClick={cleanFrame}>{cleanBusy ? 'Preparing frame…' : 'Download clean key frame'}</button>
+        <button className="btn alt sm" onClick={copyPrompt}>{copied ? `Copied (${copied})` : 'Copy motion prompt'}</button>
+        <button className="btn sm" disabled={act.isPending} onClick={() => file.current?.click()}>{clip ? 'Replace motion clip…' : 'Upload motion clip…'}</button>
+        <input ref={file} type="file" accept="video/mp4,video/webm" hidden onChange={(e) => {
+          const f = e.target.files?.[0]
+          if (!f) return
+          const form = new FormData()
+          form.append('clip', f)
+          act.mutate({ path: `/shots/${shot.shotId}/motion-clip`, form })
+          e.target.value = ''
+        }} />
+      </div>
+      {!frameReady && <p className="muted small">The clean key frame needs a current key frame first.</p>}
+      {clip ? (
+        <div className="sb-entry">
+          <div className="row small">
+            <StatusChip status="ready">Using clip: {clip.name ?? 'uploaded'}</StatusChip>
+            <span className="header-spacer" />
+            <button className="btn alt sm" disabled={act.isPending} onClick={() => act.mutate({ path: `/shots/${shot.shotId}/motion-clip`, method: 'DELETE' })}>Use procedural animation</button>
+          </div>
+          <video src={clip.url} controls muted loop preload="metadata" style={{ maxWidth: '100%' }} />
+          {clip.outdated ? <div className="note warn small">The key frame changed after this clip was uploaded: check that the clip still matches, or make a new one.</div> : null}
+          <p className="muted small">Fit to the shot: scaled and cropped to 16:9; longer clips are cut, shorter ones slow down (up to 1.5×) then hold the last frame.</p>
+        </div>
+      ) : <p className="muted small">Procedural animation in use.</p>}
+      <ErrorNote error={act.error ?? promptErr} />
+    </section>
   )
 }
 
@@ -165,6 +246,8 @@ export default function ShotDrawer({ projectId, shot, lines, propKeys, onClose }
         <span className="muted small">Recompositing costs no image generation. A behaviour that needs new pose frames sends you back to Cast & World.</span>
       </div>
       <ErrorNote error={act.error} />
+
+      <MotionClip projectId={projectId} shot={shot} />
 
       <section>
         <h3 className="label">Voice lines</h3>

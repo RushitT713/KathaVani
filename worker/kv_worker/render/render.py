@@ -18,8 +18,9 @@ import numpy as np
 from PIL import Image
 
 from ..media.plate import MOODS
-from ..store import project_dir, rel_path, save_file_asset
+from ..store import abs_path, project_dir, rel_path, save_file_asset
 from . import cards, mix, subs
+from .clip import ClipShot
 from .cards import filter_path
 from .motion import FPS, ease
 from .scene import ShotRenderer, load_sky
@@ -72,14 +73,39 @@ class Frames:
         self.renderers: dict[int, ShotRenderer] = {}
         self.warnings: list[str] = []
 
-    def renderer(self, i: int) -> ShotRenderer:
+    def clip_for(self, i: int) -> ClipShot | None:
+        """The uploaded motion clip of shot i, or None (procedural). A missing/unreadable clip falls back with a warning."""
+        sp = self.spans[i]
+        aid = (sp.shot.get("motionClip") or {}).get("assetId")
+        if not aid:
+            return None
+        sid = sp.shot.get("shotId")
+        asset = self.db["assets"].find_one({"_id": aid})
+        path = abs_path(self.cfg.storage_dir, asset["path"]) if asset else None
+        if path is None or not path.is_file():
+            self.warnings.append(f"{sid}: motion clip file is missing; procedural animation used")
+            return None
+        try:
+            return ClipShot(self.cfg.ffmpeg, path, self.size, sp.dur, shot_id=sid)
+        except Exception as exc:  # unreadable video: never fail the whole render
+            self.warnings.append(f"{sid}: motion clip unreadable ({exc}); procedural animation used")
+            return None
+
+    def renderer(self, i: int):
         if i not in self.renderers:
-            r = ShotRenderer(self.db, self.cfg, self.spans[i], self.size, border_1080=self.border_1080, sky=self.sky)
+            r = self.clip_for(i) or ShotRenderer(self.db, self.cfg, self.spans[i], self.size, border_1080=self.border_1080, sky=self.sky)
             self.warnings += [f"{self.spans[i].shot['shotId']}: {w}" for w in r.warnings]
             self.renderers[i] = r
             for k in [k for k in self.renderers if k < i - 1]:
-                del self.renderers[k]
+                old = self.renderers.pop(k)
+                if hasattr(old, "close"):
+                    old.close()
         return self.renderers[i]
+
+    def close(self) -> None:
+        for r in self.renderers.values():
+            if hasattr(r, "close"):
+                r.close()
 
     def wall_for(self, i: int, t: float):
         """Mood wall colour of shot i at shot time t: crossfades across a cut to the same location in another mood."""
@@ -206,7 +232,9 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
         proc.stdin.close()
     except BaseException:
         proc.kill()
+        frames.close()
         raise
+    frames.close()
     err = proc.stderr.read().decode("utf-8", "replace") if proc.stderr else ""
     if proc.wait() != 0:
         raise RuntimeError(f"ffmpeg encode failed: {err[-800:]}")
@@ -220,7 +248,8 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
         "mode": mode, "size": [W, H], "fps": FPS, "frames": N, "seconds": tl.total, "renderSec": round(time.time() - t_start, 1),
         "frameSec": round(frame_sec, 1), "loudness": {**loud, "delivered": {"I": float(delivered["input_i"]), "TP": float(delivered["input_tp"]), "LRA": float(delivered["input_lra"])}},
         "mix": mix_rep, "subtitles": len(evts), "chapters": chapters(tl), "warnings": frames.warnings, "rendererVersion": RENDERER_VERSION,
-        "shots": [{"shotId": s.shot.get("shotId"), "start": round(s.start, 3), "dur": round(s.dur, 3), "transOut": s.trans_out, "keyMoment": s.key_moment} for s in tl.shots],
+        "shots": [{"shotId": s.shot.get("shotId"), "start": round(s.start, 3), "dur": round(s.dur, 3), "transOut": s.trans_out, "keyMoment": s.key_moment,
+                  **({"motionClip": True} if (s.shot.get("motionClip") or {}).get("assetId") else {})} for s in tl.shots],
         "lines": [{"id": ln.id, "start": ln.start, "dur": ln.dur} for ln in tl.lines()],
     }
     (out_dir / "render.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")

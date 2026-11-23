@@ -13,7 +13,7 @@ export function useStoryboard(id, { enabled = true } = {}) {
     refetchInterval: (q) => {
       const d = q.state.data
       if (!d) return false
-      const busy = d.lines.some((l) => l.job && !l.job.pausedUntil) || d.shots.some((s) => s.frameJob) || d.totals.processing > 0
+      const busy = d.lines.some((l) => l.job && !l.job.pausedUntil) || d.shots.some((s) => s.frameJob || s.cleanFrameJob) || d.totals.processing > 0
       return busy ? 2000 : d.lines.some((l) => l.job) ? 30_000 : false
     },
   })

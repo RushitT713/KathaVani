@@ -261,3 +261,51 @@ test('voice.group: one request for several lines → group take + audio.split wi
   assert.equal(sb.lines.find((l) => l.id === 'l3').job.type, 'audio.split')
   assert.ok(sb.totals.ttsRequests >= 1)
 })
+
+test('motion clip: upload → shot uses it; replace/revert keeps the asset; prompt for any shot; clean-frame job', async () => {
+  const mp4 = Buffer.from('not really a video')
+  const up = async (shotId, type = 'video/mp4') => {
+    const form = new FormData()
+    form.append('clip', new Blob([mp4], { type }), 'dummy.mp4')
+    const res = await fetch(`${base}/projects/${pid}/shots/${shotId}/motion-clip`, { method: 'POST', body: form })
+    return { status: res.status, json: await res.json().catch(() => null) }
+  }
+  let r = await up('s2')
+  assert.equal(r.status, 200)
+  const s2 = r.json.shots.find((s) => s.shotId === 's2')
+  assert.equal(s2.motionClipView.name, 'dummy.mp4')
+  assert.match(s2.motionClipView.url, /^\/api\/files\/storage\/projects\/.+\/motion\/s2-clip-\d+\.mp4$/)
+  const doc = await Shot.findOne({ projectId: pid, shotId: 's2' }).lean()
+  const asset = await Asset.findById(doc.motionClip.assetId).lean()
+  assert.equal(asset.role, 'motion-clip')
+  assert.equal(asset.origin, 'uploaded')
+  assert.equal((await up('nope')).status, 404)
+
+  r = await api('DELETE', `/projects/${pid}/shots/s2/motion-clip`)
+  assert.equal(r.status, 200)
+  assert.equal(r.json.shots.find((s) => s.shotId === 's2').motionClipView, null)
+  assert.ok(await Asset.exists({ _id: asset._id })) // nothing deleted
+  assert.equal((await Shot.findOne({ projectId: pid, shotId: 's2' }).lean()).motionClip.assetId, null)
+
+  const pr = await api('GET', `/projects/${pid}/shots/s1/motion-prompt`)
+  assert.equal(pr.status, 200)
+  assert.match(pr.json.prompt, /^Flat Warli folk painting on a red mud wall/)
+  assert.match(pr.json.prompt, /no new objects, no text\.$/)
+
+  r = await api('POST', `/projects/${pid}/shots/s1/clean-frame`)
+  assert.equal(r.status, 202)
+  const job = await Job.findById(r.json.jobId).lean()
+  assert.equal(job.type, 'media.clean_frame')
+  assert.equal(job.runner, 'py')
+  assert.equal((await api('POST', `/projects/${pid}/shots/s1/clean-frame`)).json.jobId, r.json.jobId) // one active job
+})
+
+test('motionPrompt: saved S2i prompt wins; otherwise built from cast behaviours and painted landmarks', async () => {
+  const { motionPrompt } = await import('../src/lib/motionPrompt.js')
+  assert.deepEqual(motionPrompt({ shot: {}, saved: { prompt: 'X' } }), { prompt: 'X', source: 'prompts.json' })
+  const g = motionPrompt({ shot: { cast: [{ characterKey: 'crocodile', behavior: 'bite', facing: 'right' }, { characterKey: 'jackal', behavior: 'walk_in', facing: 'right' }], props: [] }, painted: ['banyan_tree'] })
+  assert.equal(g.source, 'generated')
+  assert.match(g.prompt, /white crocodile opens its jaws/)
+  assert.match(g.prompt, /white jackal walks in from the left edge/)
+  assert.match(g.prompt, /banyan tree and the ground lines stay perfectly still/)
+})
