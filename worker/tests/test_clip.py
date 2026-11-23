@@ -13,13 +13,12 @@ FFMPEG = shutil.which("ffmpeg")
 pytestmark = pytest.mark.skipif(not FFMPEG, reason="ffmpeg not on PATH")
 
 
-def test_fit_plan_trim_exact_slow_hold():
+def test_fit_plan_trim_exact_hold():
     assert fit_plan(6.0, 4.0)["mode"] == "trim" and fit_plan(6.0, 4.0)["speed"] == 1.0
     assert fit_plan(4.0, 4.0)["mode"] == "exact"
-    p = fit_plan(4.0, 5.0)  # 1.25x stretch: slows to fit, no hold
-    assert p["mode"] == "slow" and abs(p["speed"] - 0.8) < 1e-3 and not p["hold"]
-    p = fit_plan(2.0, 8.0)  # 4x: slowest 1/1.5, then hold the last frame
-    assert p["mode"] == "slow+hold" and p["hold"] and abs(p["speed"] - 1 / 1.5) < 1e-3
+    for clip_sec, shot_sec in ((4.04, 5.0), (2.0, 8.0)):  # shorter clip: native speed, never stretched or looped
+        p = fit_plan(clip_sec, shot_sec)
+        assert p["mode"] == "hold" and p["hold"] and p["speed"] == 1.0
 
 
 @pytest.fixture()
@@ -45,12 +44,12 @@ def test_native_speed_trim_slow_and_hold(clip):
     assert b > a + 30
     assert r(cs, 0.0) < b  # a backward request reopens the pipe, still correct
     cs.close()
-    cs = ClipShot(FFMPEG, clip, (320, 180), 4.0)  # 4x stretch → slowest speed then hold
-    assert cs.plan["hold"] and any("slow+hold" in w for w in cs.warnings)
-    last = r(cs, 3.9)
-    assert last == r(cs, 4.5) == r(cs, 100.0)  # held on the final frame
-    # slowed: at t=0.6 s the source index is 0.6*24*0.667 = 9 → well below the held (last) frame
-    assert r(cs, 0.6) < last
+    cs = ClipShot(FFMPEG, clip, (320, 180), 4.0)  # 1 s clip in a 4 s shot → plays at 1x, then holds the last frame
+    assert cs.plan["hold"] and any("last frame held" in w for w in cs.warnings)
+    last = r(cs, 1.5)
+    assert last == r(cs, 3.9) == r(cs, 100.0)  # held on the final frame
+    assert r(cs, 0.5) > r(cs, 0.25) + 30  # native speed: the counter still climbs ~6 frames per 0.25 s
+    assert r(cs, 0.9) <= last
     cs.close()
 
 

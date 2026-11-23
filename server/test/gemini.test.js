@@ -105,7 +105,7 @@ test('generateJsonWithFallback moves to the next model only on quota / rate limi
   }
 })
 
-test('fallback also on 503 overload and timeouts; non-last models get 1 inline retry, the last keeps the default', async () => {
+test('fallback also on 503 overload and timeouts; non-last models get no inline retry (switch at once), the last keeps the default', async () => {
   const { generateJsonWithFallback, isFallbackError } = await import('../src/providers/gemini.js')
   assert.ok(isFallbackError(new ProviderError('gemini', 'server', 'This model is currently experiencing high demand.', { status: 503 })))
   assert.ok(isFallbackError(new ProviderError('gemini', 'network', 'Request timed out after 120000ms')))
@@ -120,5 +120,38 @@ test('fallback also on 503 overload and timeouts; non-last models get 1 inline r
   }
   const out = await generateJsonWithFallback({ prompt: 'P', schema: Schema, call }, { models: ['flash-38', 'flash-36', 'lite'] })
   assert.equal(out.model, 'lite')
-  assert.deepEqual(seen, [['flash-38', 1], ['flash-36', 1], ['lite', undefined]])
+  assert.deepEqual(seen, [['flash-38', 0], ['flash-36', 0], ['lite', undefined]])
+})
+
+test('generateText: 503 switches model at once, logs the answering model, and later calls in the same job skip the dead model', async () => {
+  const { generateText } = await import('../src/providers/gemini.js')
+  const logs = []
+  const ctx = { log: async (m) => logs.push(m) }
+  const seen = []
+  const call = async (model) => {
+    seen.push(model)
+    if (model !== 'lite') throw new ProviderError('gemini', 'server', 'high demand', { status: 503 })
+    return { text: JSON.stringify({ name: 'ok', count: 1 }) }
+  }
+  const models = ['flash-38', 'flash-36', 'lite']
+  const a = await generateText({ prompt: 'P', schema: Schema, call }, { ctx, label: 'analyse', models })
+  assert.equal(a.model, 'lite')
+  assert.deepEqual(seen, ['flash-38', 'flash-36', 'lite'])
+  assert.ok(logs.some((l) => /analyse: flash-38 unavailable \(503\); switching to flash-36/.test(l)))
+  assert.ok(logs.includes('analyse: answered by lite'))
+  seen.length = 0
+  await generateText({ prompt: 'P', schema: Schema, call }, { ctx, label: 'next', models })
+  assert.deepEqual(seen, ['lite']) // same job: dead models skipped
+  seen.length = 0
+  await generateText({ prompt: 'P', schema: Schema, call }, { ctx: { log: async () => {} }, label: 'new job', models })
+  assert.deepEqual(seen, ['flash-38', 'flash-36', 'lite']) // a new job tries the first model again
+})
+
+test('withDeadline aborts a hung call and raises a fallback-able timeout', async () => {
+  const { withDeadline, isFallbackError } = await import('../src/providers/gemini.js')
+  let aborted = false
+  const hung = (signal) => new Promise(() => { signal.addEventListener('abort', () => { aborted = true }) })
+  await assert.rejects(withDeadline('m', hung, 30), (e) => isFallbackError(e) && /timed out/.test(e.message))
+  assert.ok(aborted)
+  assert.equal(await withDeadline('m', async () => 'ok', 1000), 'ok')
 })

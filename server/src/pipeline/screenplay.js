@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { config } from '../config.js'
 import { Project } from '../models/Project.js'
-import { generateJson, generateJsonWithFallback } from '../providers/gemini.js'
+import { generateText } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { foreignWordList } from '../lib/foreignWords.js'
 import { staleUpdate, mergeUpdates } from '../lib/stale.js'
@@ -34,12 +34,12 @@ export async function runAnalyse({ projectId }, ctx) {
   const project = await loadProject(projectId)
   requireG1(project)
   await ctx.progress(10, 'analysing story')
-  const out = await generateJson({
+  const out = await generateText({
     system: systemPrompt(),
     prompt: renderPrompt('text-analyse', { source: project.source.text, meta: json(project.source.meta ?? {}), heightKeys: await heightKeys() }),
     schema: AnalysisSchema,
     temperature: 0.3,
-  })
+  }, { ctx, label: 'analyse' })
   await Project.updateOne({ _id: projectId }, {
     $set: { analysis: out.data, 'stale.analysis': false, 'style.accent': out.data.suggestedAccent, ...provenance('analysis', out.model) },
   })
@@ -51,12 +51,12 @@ export async function runTreatments({ projectId, targetSeconds = '150–210' }, 
   requireG1(project)
   if (!project.analysis) throw stepError('no_analysis', 'The story has not been analysed yet.', 'Run Analyse first.')
   await ctx.progress(10, 'writing 2 treatments')
-  const out = await generateJson({
+  const out = await generateText({
     system: systemPrompt(),
     prompt: renderPrompt('text-treatments', { source: project.source.text, analysis: json(project.analysis), targetSeconds }),
     schema: TreatmentsSchema,
     temperature: 0.8,
-  })
+  }, { ctx, label: 'treatments' })
   await Project.updateOne({ _id: projectId }, {
     $set: { treatments: out.data.treatments, selectedTreatment: null, 'stale.treatments': false, ...provenance('treatments', out.model, { targetSeconds }) },
   })
@@ -91,9 +91,6 @@ export function measurements(c) {
   return `${c.wordCount} words in ${c.lineCount} lines (allowed ${wordRange}),${range} Est. ${c.estSeconds} s; hook ~${c.hook.seconds} s; ${c.longLines.length} line(s) over ${MAX_LINE_CHARS} characters${longs}.`
 }
 
-/** Draft/critique/revise use GEMINI_SCRIPT_MODEL, falling back to GEMINI_TEXT_MODEL. */
-export const scriptModels = () => [...new Set([...String(config.GEMINI_SCRIPT_MODEL ?? '').split(','), config.GEMINI_TEXT_MODEL].map((m) => m?.trim()).filter(Boolean))]
-
 export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) {
   const project = await loadProject(projectId)
   requireG1(project)
@@ -101,10 +98,8 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   if (!project.analysis || !treatment) throw stepError('no_treatment', 'No treatment is selected.', 'Pick one of the two treatments first.')
   const emotions = EMOTIONS.join(', ')
   const avoidWords = foreignWordList()
-  const gen = (opts) => generateJsonWithFallback({ system: systemPrompt(), ...opts }, {
-    models: scriptModels(),
-    onFallback: (err, from, to) => ctx.log(`${from} unavailable (${err.code}); using ${to}`, 'warn'),
-  })
+  let step = 'draft'
+  const gen = (opts) => generateText({ system: systemPrompt(), ...opts }, { ctx, label: step })
 
   await ctx.progress(5, 'drafting screenplay')
   const draft = await gen({
@@ -122,6 +117,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
   await ctx.checkCancelled()
 
   await ctx.progress(35, 'critiquing draft')
+  step = 'critique'
   const critique = await gen({
     prompt: renderPrompt('text-critique', { screenplay: json(draft.data), source: project.source.text, maxChars: MAX_LINE_CHARS, wordRange, avoidWords, measurements: measurements(checks) }),
     schema: CritiqueSchema,
@@ -132,6 +128,7 @@ export async function runDraft({ projectId, targetSeconds = '150–210' }, ctx) 
 
   // The one revision (FR-11). No extra length passes: what still fails is shown in the editor and blocks G2.
   await ctx.progress(65, `revising (${notes.filter((n) => n.priority !== 'low').length} notes)`)
+  step = 'revise'
   const revision = await gen({
     prompt: renderPrompt('text-revision', {
       wordRange, maxChars: MAX_LINE_CHARS, emotions, lengthPlan: lengthPlan(), avoidWords, measurements: measurements(checks),

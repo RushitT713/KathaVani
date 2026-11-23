@@ -103,15 +103,75 @@ def split_plate(img: Image.Image) -> tuple[Image.Image, Image.Image, dict]:
     return paint, tex, info
 
 
+def plate_colours(source: Image.Image, paint: Image.Image) -> tuple[np.ndarray, np.ndarray]:
+    """(wall, paint) reference colours of the original set image: medians of its solid-wall and solid-paint pixels."""
+    a = np.asarray(source.convert("RGB"), np.float32).reshape(-1, 3)
+    al = np.asarray(paint.getchannel("A").resize(source.size), np.float32).reshape(-1) / 255
+    wall = np.median(a[al < 0.02], axis=0) if (al < 0.02).any() else np.array(MOODS["day"], np.float32)
+    pnt = np.median(a[al > 0.95], axis=0) if (al > 0.95).any() else np.array([243, 237, 226], np.float32)
+    return wall, pnt
+
+
+PAINT_RGB = np.array([243, 237, 226], np.float32)  # #F3EDE2: the paint of the drama / night moods
+
+
+def _day_share(wall_rgb) -> float:
+    """1 at the day wall, fading to 0 over 60 RGB units (so a day→drama crossfade has no jump)."""
+    return max(0.0, 1.0 - float(np.linalg.norm(np.asarray(wall_rgb, np.float32) - np.asarray(MOODS["day"], np.float32))) / 60.0)
+
+
+def mood_target(plate_wall, wall_rgb) -> np.ndarray:
+    """The wall colour a plate is recoloured to for a mood wall colour. Day = the plate's own wall (untouched)."""
+    return np.asarray(wall_rgb, np.float32) + (np.asarray(plate_wall, np.float32) - np.asarray(MOODS["day"], np.float32)) * _day_share(wall_rgb)
+
+
+def mood_paint(plate_paint, wall_rgb) -> np.ndarray:
+    """The paint colour for a mood: the plate's own (warm, wall-tinted) paint at day, #F3EDE2 for drama / night."""
+    s = _day_share(wall_rgb)
+    return np.asarray(plate_paint, np.float32) * s + PAINT_RGB * (1 - s)
+
+
+def recolour_matrix(src_wall, dst_wall, src_paint, dst_paint=None) -> np.ndarray | None:
+    """Linear RGB map M (out = M @ rgb): src wall → dst wall, src paint → dst paint (default: unchanged), black →
+    black, and the direction orthogonal to both kept. A wall/paint mix (every anti-aliased stroke edge) maps to the
+    same mix, so no stroke is lost or smudged. None = identity (the day mood)."""
+    dst_paint = src_paint if dst_paint is None else dst_paint
+    src_wall, dst_wall, src_paint, dst_paint = (np.asarray(v, np.float64) for v in (src_wall, dst_wall, src_paint, dst_paint))
+    if np.allclose(src_wall, dst_wall, atol=0.5) and np.allclose(src_paint, dst_paint, atol=0.5):
+        return None
+    n = np.cross(src_wall, src_paint)
+    n *= np.linalg.norm(src_wall) / max(1e-6, np.linalg.norm(n))
+    B, B2 = np.stack([src_wall, src_paint, n], 1), np.stack([dst_wall, dst_paint, n], 1)
+    return B2 @ np.linalg.inv(B)
+
+
+def recolour_mood(rgb: np.ndarray, plate_wall, plate_paint, wall_rgb) -> np.ndarray:
+    """The original set recoloured for a mood wall colour (day → returned unchanged)."""
+    return recolour(rgb, plate_wall, mood_target(plate_wall, wall_rgb), plate_paint, mood_paint(plate_paint, wall_rgb))
+
+
+def recolour(rgb: np.ndarray, src_wall, dst_wall, paint, dst_paint=None) -> np.ndarray:
+    """Whole-image mood recolour (no alpha split): uint8/float HxWx3 → uint8 HxWx3. Day returns the input unchanged."""
+    M = recolour_matrix(src_wall, dst_wall, paint, dst_paint)
+    if M is None:
+        return np.asarray(rgb, np.uint8)
+    out = np.asarray(rgb, np.float32) @ M.T.astype(np.float32)
+    # highlights whiter than the paint reference (1-3 % of pixels) can pass 255: scale the whole pixel down instead of
+    # clipping channels, so it keeps its wall/paint mix (and hue)
+    peak = out.max(axis=-1, keepdims=True)
+    out *= np.minimum(1.0, 255.0 / np.maximum(peak, 1e-3))
+    return np.clip(np.rint(out), 0, 255).astype(np.uint8)
+
+
 def mood_wall(texture: Image.Image, colour) -> Image.Image:
     t = np.asarray(texture, np.float32)[..., None] / 128
     return Image.fromarray(np.clip(t * np.array(colour, np.float32)[None, None], 0, 255).astype(np.uint8), "RGB")
 
 
-def mood_preview(paint: Image.Image, texture: Image.Image, colour, max_w: int = 1024) -> Image.Image:
-    """Wall = texture x mood colour, paint on top (what the compositor does per shot)."""
-    out = mood_wall(texture, colour).convert("RGBA")
-    out.alpha_composite(paint)
+def mood_preview(source: Image.Image, paint: Image.Image, colour, max_w: int = 1024) -> Image.Image:
+    """The original set recoloured for a mood (what the compositor does per shot; day = the original)."""
+    wall, pnt = plate_colours(source, paint)
+    out = Image.fromarray(recolour_mood(np.asarray(source.convert("RGB")), wall, pnt, colour), "RGB")
     if out.width > max_w:
         out = out.resize((max_w, round(out.height * max_w / out.width)), Image.LANCZOS)
     return out.convert("RGB")

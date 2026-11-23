@@ -3,14 +3,13 @@
 import { randomUUID } from 'node:crypto'
 import { Project } from '../models/Project.js'
 import { Shot } from '../models/Shot.js'
-import { generateJsonWithFallback } from '../providers/gemini.js'
+import { generateText } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { LlmShotPlanSchema } from '../lib/schemas/shotplan.js'
 import { checkShotPlan, isAquatic, screenplayContext } from '../lib/shotplanChecks.js'
 import { BEHAVIORS, IDLE_POSES, SPEAKING_BEHAVIORS } from '../lib/poses.js'
 import { scanAudioLibrary, audioTags } from '../lib/audioLibrary.js'
 import { initCast, loadCast } from './cast.js'
-import { scriptModels } from './screenplay.js'
 import { loadProject, provenance, stepError, systemPrompt } from './common.js'
 
 export async function shotplanContext(project, cast) {
@@ -67,9 +66,9 @@ export async function runShotPlan({ projectId }, ctx) {
   let model = null
   for (let pass = 0; pass < 2; pass++) {
     await ctx.progress(15 + pass * 40, pass ? 'fixing the shot plan' : 'planning shots')
-    const out = await generateJsonWithFallback(
+    const out = await generateText(
       { system: systemPrompt(), prompt, schema: LlmShotPlanSchema, temperature: 0.4 },
-      { models: scriptModels(), onFallback: (err, from, to) => ctx.log(`${from} unavailable (${err.code}); trying ${to}`, 'warn') },
+      { ctx, label: `shot plan pass ${pass + 1}` },
     )
     model = out.model
     result = checkShotPlan(out.data, checkCtx)

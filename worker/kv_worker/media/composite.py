@@ -40,7 +40,7 @@ from PIL import Image, ImageOps
 
 from .cutout import PAD, outline_shadow
 from .heights import LENGTH_DIV, WIDE_FRAC, ZOOM, is_length
-from .plate import mood_wall
+from .plate import mood_wall, plate_colours, recolour_mood
 
 W, H = 1920, 1080
 COMPOSITOR_VERSION = 7  # part of the inputs hash: bump when the staging rules change
@@ -166,14 +166,45 @@ def plate_scale(paint: Image.Image, plate_ground_y: float, world_ground: float, 
 
 
 def plate_layer(paint: Image.Image, texture: Image.Image, plate_ground_y: float, mood_rgb, scale: float, ground_row: float,
-                camera: dict) -> tuple[Image.Image, dict]:
+                camera: dict, source: Image.Image | None = None, colours=None) -> tuple[Image.Image, dict]:
     """Wall x mood colour + paint at `scale`, its ground line on `ground_row`, cropped at the camera's first frame
     (pan-right starts at the left edge, pan-left at the right edge, others centred). Rows beyond the plate repeat the
     texture's edge row with no paint."""
     tex, pnt, info = plate_crop(paint, texture, plate_ground_y, scale, ground_row, camera)
+    if source is not None:  # the original set, recoloured as a whole for the mood (day = untouched): every stroke kept
+        src = source_crop(source, plate_ground_y, scale, ground_row, camera)
+        wall_c, paint_c = colours if colours is not None else plate_colours(source, paint)
+        out = recolour_mood(np.asarray(src), wall_c, paint_c, mood_rgb)
+        return Image.fromarray(out, "RGB").convert("RGBA"), info
     wall = mood_wall(tex, mood_rgb).convert("RGBA")
     wall.alpha_composite(pnt)
     return wall, info
+
+
+def _crop_box(w: int, h: int, plate_ground_y: float, scale: float, ground_row: float, camera: dict | None):
+    pw = w * scale
+    move = (camera or {}).get("move", "hold")
+    x = 0.0 if move == "pan-right" else (pw - W) if move == "pan-left" else (pw - W) / 2
+    sy0 = plate_ground_y - ground_row / scale
+    return x, (x / scale, sy0, (x + W) / scale, sy0 + H / scale), pw
+
+
+def source_crop(source: Image.Image, plate_ground_y: float, scale: float, ground_row: float, camera: dict | None,
+                size: tuple[int, int] = (W, H)) -> Image.Image:
+    """The original set image (RGB) cropped exactly like plate_crop's layers; rows beyond it repeat its edge row."""
+    _, (sx0, sy0, sx1, sy1), _ = _crop_box(source.width, source.height, plate_ground_y, scale, ground_row, camera)
+    top, bot = max(0, -int(np.floor(sy0))), max(0, int(np.ceil(sy1)) - source.height)
+    src = source.convert("RGB")
+    if top or bot:
+        s2 = Image.new("RGB", (src.width, src.height + top + bot))
+        s2.paste(src, (0, top))
+        if top:
+            s2.paste(src.crop((0, 0, src.width, 1)).resize((src.width, top)), (0, 0))
+        if bot:
+            s2.paste(src.crop((0, src.height - 1, src.width, src.height)).resize((src.width, bot)), (0, top + src.height))
+        src, sy0, sy1 = s2, sy0 + top, sy1 + top
+    box = (max(0.0, sx0), max(0.0, sy0), min(float(src.width), sx1), min(float(src.height), sy1))
+    return src.resize(size, Image.LANCZOS, box=box)
 
 
 def plate_crop(paint: Image.Image, texture: Image.Image, plate_ground_y: float, scale: float, ground_row: float,
@@ -321,7 +352,8 @@ def compose_frame(*, items: list[Item], table: dict, shot_size: str, mood_rgb, c
     ground = min(ground, in_bot)
 
     if plate:
-        frame, pinfo = plate_layer(plate["paint"], plate["texture"], plate["groundY"], mood_rgb, scale, ground, camera)
+        frame, pinfo = plate_layer(plate["paint"], plate["texture"], plate["groundY"], mood_rgb, scale, ground, camera,
+                                   source=plate.get("source"), colours=plate.get("colours"))
     else:
         frame, pinfo = Image.new("RGBA", (W, H), tuple(mood_rgb) + (255,)), {"plain": True}
 

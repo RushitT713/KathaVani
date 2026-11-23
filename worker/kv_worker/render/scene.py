@@ -20,15 +20,55 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageOps
 
-from ..media.composite import H as KH, W as KW, Item, compose_frame, plate_crop, river_band
+from ..media.composite import H as KH, W as KW, Item, compose_frame, plate_crop, river_band, source_crop
 from ..media.cutout import PAD, outline_shadow
-from ..media.plate import MOODS
+from ..media.plate import MOODS, recolour_mood
 from ..store import load_asset_image
 from ..tasks.storyboard import build_scene
 from . import motion as mo
 from .motion import FPS
 
 PAINT_RGB = (243, 237, 226)
+DEER_WALK = 0.10  # the grazing deer wanders up to this fraction of the width from its spot (4 steps)
+
+
+def _dilate(mask: np.ndarray, r: int) -> np.ndarray:
+    """Binary dilation by a (2r+1) square (separable running max via cumulative sums)."""
+    def run(m, axis):
+        c = np.cumsum(np.pad(m.astype(np.int32), [(r + 1, r) if a == axis else (0, 0) for a in range(2)]), axis=axis)
+        hi = np.take(c, range(2 * r + 1, c.shape[axis]), axis=axis)
+        lo = np.take(c, range(0, c.shape[axis] - 2 * r - 1), axis=axis)
+        return (hi - lo) > 0
+    return run(run(mask, 0), 1)
+
+
+def _open_sky(occ: np.ndarray, h: int, y0: int, y1: int, taken: list[tuple[int, int]]):
+    """(y, x0, x1): the row band [y, y+h) in [y0, y1) with the widest run of columns free of paint in every row, not
+    overlapping already-used bands. None when there is none."""
+    best = None
+    for y in range(y0, max(y0 + 1, y1 - h), max(4, h // 6)):
+        if any(y < b and y + h > a for a, b in taken):
+            continue
+        free = ~occ[y:y + h].any(axis=0)
+        x, n = 0, free.size
+        while x < n:
+            if free[x]:
+                s = x
+                while x < n and free[x]:
+                    x += 1
+                if best is None or x - s > best[2] - best[1]:
+                    best = (y, s, x)
+            x += 1
+    return best
+
+
+def _ground_stroke(alpha: np.ndarray, ground: float, tol: int) -> np.ndarray:
+    """Per column: the top row of the painted ground stroke within ±tol of the ground row, else -1 (no ground there:
+    a gap, the band, or the frame edge)."""
+    g0, g1 = int(max(0, ground - tol)), int(min(alpha.shape[0], ground + tol + 1))
+    hit = alpha[g0:g1] > 0.5
+    has = hit.any(axis=0)
+    return np.where(has, g0 + hit.argmax(axis=0), -1).astype(np.float32)
 
 
 @dataclass
@@ -88,7 +128,10 @@ class ShotRenderer:
             tex, paint, _ = plate_crop(plate["paint"], plate["texture"], plate["groundY"], info["plate"]["scale"], ground, self.camera, size=out_size)
             self.tex = np.asarray(tex, np.float32)[..., None] / 128
             pa = np.asarray(paint, np.float32)
-            self.paint_rgb, self.paint_a = pa[..., :3], pa[..., 3:] / 255
+            self.paint_rgb, self.paint_a = pa[..., :3], pa[..., 3:] / 255  # paint alpha: analysis only (sun, cloud room)
+            if plate.get("source") is not None:  # the original set is what is drawn; recoloured whole per mood
+                self.src = np.asarray(source_crop(plate["source"], plate["groundY"], info["plate"]["scale"], ground, self.camera, size=out_size))
+                self.src_wall, self.src_paint = plate["colours"]
             rb = river_band(plate)
             sc = info["plate"]["scale"]
             self.band = ((ground + (rb[0] - plate["groundY"]) * sc) * self.k, (ground + (rb[1] - plate["groundY"]) * sc) * self.k) if rb else None
@@ -97,6 +140,8 @@ class ShotRenderer:
             self.paint_rgb = np.zeros((self.H, self.W, 3), np.float32)
             self.paint_a = np.zeros((self.H, self.W, 1), np.float32)
             self.band = None
+        if not hasattr(self, "src"):
+            self.src = None
         self.paint_alpha_img = Image.fromarray((self.paint_a[..., 0] * 255).astype(np.uint8), "L")
         self._bases: dict = {}
 
@@ -178,16 +223,21 @@ class ShotRenderer:
             g = np.clip(1 - d, 0, 1) ** 2
             self.halo_a = (g * 255).astype(np.uint8)
             self.halo_levels = {}
-        # sprite clouds: 1-2, in the emptiest sky rows below the painted clouds, drifting slowly (global time)
+        # sprite clouds: 1-2, each drifting slowly back and forth inside a stretch of open sky (no painted cloud, sun,
+        # mountain or tree anywhere in its rows, plus a margin), so a sprite never overlaps the painted set
         self.clouds = []
         if "cloud" in sky:
-            cov = self.paint_a[:, :, 0].mean(axis=1)
-            lo, hi = int(0.16 * H), int(0.30 * H)
-            row = lo + int(np.argmin(np.convolve(cov[lo:hi], np.ones(15) / 15, mode="same")))
+            occ = _dilate(self.paint_a[:, :, 0] > 0.15, max(6, int(24 * k)))
+            taken_rows: list[tuple[int, int]] = []
             for i in range(rng.choice((1, 2))):
                 cw = int(W * rng.uniform(0.10, 0.14))
                 img = sky["cloud"].resize((cw, max(1, round(cw * sky["cloud"].height / sky["cloud"].width))), Image.LANCZOS)
-                self.clouds.append({"img": img, "y": row - img.height / 2 + i * 0.05 * H, "x0": rng.uniform(0, W), "v": rng.uniform(0.008, 0.014) * W})
+                room = _open_sky(occ, img.height, int(0.08 * H), int(0.42 * H), taken_rows)
+                if room is None or room[2] - room[1] < 1.25 * cw:
+                    break
+                y, x0, x1 = room
+                taken_rows.append((y, y + img.height))
+                self.clouds.append({"img": img, "y": y, "lo": x0, "hi": x1 - cw, "ph": rng.uniform(0, 2 * math.pi), "period": rng.uniform(70, 110)})
         # birds: a small V crossing every ~14 s (not at night)
         self.birds = []
         if "bird_a" in sky and self.mood != "night":
@@ -195,24 +245,34 @@ class ShotRenderer:
             for name in ("bird_a", "bird_b"):
                 img = sky[name]
                 self.birds.append(img.resize((max(1, round(bh * img.width / img.height)), bh), Image.LANCZOS))
-        # deer grazing (only where no deer is painted): at the free spot on the ground farthest from the cast/props
+        # deer grazing (only where no deer is painted): on the painted ground line only, never in the river / field
+        # band. Every column the deer covers over its whole walk (graze → step → step… ±DEER_WALK of the width) must
+        # have the ground stroke at the ground row; its feet stand on that stroke. Farthest from the cast / props.
         self.deer = None
         if "deer" not in self.painted and "deer_a" in sky:
             dh = int(0.22 * H)
             frames = [sky[n].resize((max(1, round(dh * sky[n].width / sky[n].height)), dh), Image.LANCZOS) for n in ("deer_a", "deer_b")]
             taken = [(a.cx - self.sprite(a, a.key_frame)[1] / 2, a.cx + self.sprite(a, a.key_frame)[1] / 2) for a in self.actors]
-            best, bx = -1.0, None
-            dw = frames[0].width
+            dw = max(f.width for f in frames)
             g0, g1 = int(max(0, self.ground - dh)), int(max(1, self.ground - 4 * self.k))
             busy = self.paint_a[g0:g1, :, 0].mean(axis=0)  # painted trees / grass / huts on the ground
+            stroke = _ground_stroke(self.paint_a[:, :, 0], self.ground, int(14 * k))  # per column: the ground row or -1
+            walk = DEER_WALK * W
+            best, bx = -1.0, None
             for x in np.linspace(0.08 * W, 0.92 * W, 43):
-                if busy[int(max(0, x - dw / 2)):int(min(W, x + dw / 2))].mean() > 0.06:
+                d = 1 if x < W / 2 else -1
+                lo_x, hi_x = (x - dw / 2, x + walk + dw / 2) if d > 0 else (x - walk - dw / 2, x + dw / 2)
+                c0, c1 = int(max(0, lo_x)), int(min(W, hi_x))
+                if lo_x < 0.04 * W or hi_x > 0.96 * W or c1 <= c0:
+                    continue
+                if busy[c0:c1].mean() > 0.06 or (stroke[c0:c1] < 0).mean() > 0.4:  # (speckled hand-painted stroke)
                     continue
                 gap = min([0 if lo - dw < x < hi + dw else min(abs(x - lo), abs(x - hi)) for lo, hi in taken] or [W])
                 if gap > best:
-                    best, bx = gap, x
+                    s_ = stroke[c0:c1]
+                    best, bx, bd, ground_y = gap, x, d, float(np.median(s_[s_ >= 0]))
             if bx is not None and best > 0.05 * W:
-                self.deer = {"frames": frames, "x": bx, "dir": 1 if bx < W / 2 else -1}
+                self.deer = {"frames": frames, "x": bx, "dir": bd, "ground": ground_y}
         # fish: one jump every ~7 s in a river band, away from the crocodile
         self.fish = None
         if self.river and self.band and "fish_a" in sky:
@@ -236,10 +296,12 @@ class ShotRenderer:
     def base(self, wall_rgb) -> np.ndarray:
         key = tuple(int(round(c)) for c in wall_rgb)
         if key not in self._bases:
-            wall = self.tex * np.array(key, np.float32)[None, None]
-            rgb = wall * (1 - self.paint_a) + self.paint_rgb * self.paint_a
             out = np.empty((self.H, self.W, 4), np.uint8)
-            out[..., :3] = np.clip(rgb, 0, 255)
+            if self.src is not None:
+                out[..., :3] = recolour_mood(self.src, self.src_wall, self.src_paint, key)
+            else:
+                wall = self.tex * np.array(key, np.float32)[None, None]
+                out[..., :3] = np.clip(wall * (1 - self.paint_a) + self.paint_rgb * self.paint_a, 0, 255)
             out[..., 3] = 255
             if len(self._bases) > 3:
                 self._bases.pop(next(iter(self._bases)))
@@ -285,9 +347,8 @@ class ShotRenderer:
                 self.halo_levels[lvl] = Image.merge("RGBA", (*(Image.new("L", a.size, c) for c in PAINT_RGB), a))
             h = self.halo_levels[lvl]
             img.alpha_composite(h, (int(self.sun[0] - h.width / 2), int(self.sun[1] - h.height / 2)))
-        for c in self.clouds:
-            cw = c["img"].width
-            x = (c["x0"] + c["v"] * gt) % (W + cw) - cw
+        for c in self.clouds:  # a slow sine drift inside its open stretch (≈1 % of the width per second at most)
+            x = c["lo"] + (c["hi"] - c["lo"]) * (0.5 + 0.5 * math.sin(2 * math.pi * gt / c["period"] + c["ph"]))
             self._masked_paste(img, c["img"], int(x), int(c["y"]))
         if self.birds:
             cyc, fly = 14.0, 7.0
@@ -322,16 +383,17 @@ class ShotRenderer:
             u = gt % cyc
             walk = 6.0 <= u < 9.0  # graze 6 s, step 3 s, graze...
             k = int(gt // cyc)
-            dx = (k % 4 if k % 8 < 4 else 4 - k % 4) * 0.025 * W
+            step = DEER_WALK * W / 4
+            dx = (k % 4 if k % 8 < 4 else 4 - k % 4) * step
             if walk:
-                dx += 0.025 * W * _ease((u - 6.0) / 3.0) * (1 if k % 8 < 4 else -1)
+                dx += step * _ease((u - 6.0) / 3.0) * (1 if k % 8 < 4 else -1)
             spr = d["frames"][(int(gt * FPS) // 6) % 2 if walk else 0]
             facing = d["dir"] * (1 if k % 8 < 4 else -1)
             if facing < 0:
                 spr = ImageOps.mirror(spr)
             bob = -0.004 * H * abs(math.sin(math.pi * gt * 4)) if walk else 0.002 * H * math.sin(2 * math.pi * gt / 2.4)
             x = d["x"] + dx * d["dir"]
-            _paste(img, spr, int(x - spr.width / 2), int(self.ground - spr.height + bob + 2))
+            _paste(img, spr, int(x - spr.width / 2), int(d["ground"] - spr.height + min(0.0, bob) + 2 * self.k))
         if self.fish:
             period = 7.0
             k = int(gt // period)

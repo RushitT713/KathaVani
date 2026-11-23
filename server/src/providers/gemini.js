@@ -96,12 +96,60 @@ export async function generateJsonWithFallback(opts, { models, onFallback } = {}
   const list = models?.length ? models : [opts.model ?? config.GEMINI_TEXT_MODEL]
   for (let i = 0; ; i++) {
     try {
-      // A model with a fallback after it gets 1 inline retry, not 4: an overloaded model rarely recovers in seconds.
-      return await generateJson({ ...opts, model: list[i], ...(i < list.length - 1 ? { retries: 1 } : {}) })
+      // A model with a fallback after it gets no inline retry: on 503/timeout we switch to the next model at once.
+      return await generateJson({ ...opts, model: list[i], ...(i < list.length - 1 ? { retries: 0 } : {}) })
     } catch (err) {
       if (i >= list.length - 1 || !isFallbackError(err)) throw err
       await onFallback?.(err, list[i], list[i + 1])
     }
+  }
+}
+
+/** The one model chain for EVERY text call: GEMINI_SCRIPT_MODEL (in order), then GEMINI_TEXT_MODEL (flash-lite) last. */
+export const textModels = () =>
+  [...new Set([...String(config.GEMINI_SCRIPT_MODEL ?? '').split(','), config.GEMINI_TEXT_MODEL].map((m) => m?.trim()).filter(Boolean))]
+
+// Models that failed over earlier in the same job are skipped for the rest of that job (a new job starts at the first model again).
+const deadByJob = new WeakMap()
+
+/**
+ * generateJson over the whole chain, for every text/vision call (analyse, treatments, OCR, cleanup, draft, critique, revise,
+ * shot plan, judge). Logs the fallback and the model that answered into the job log.
+ * @param {object} opts  generateJson options
+ * @param {{ctx?:{log:Function}, label?:string, models?:string[]}} [extra]
+ */
+export async function generateText(opts, { ctx, label = 'text', models = textModels() } = {}) {
+  const dead = ctx ? (deadByJob.get(ctx) ?? deadByJob.set(ctx, new Set()).get(ctx)) : new Set()
+  // Models that failed earlier in this job go last instead of being dropped, so a job never gives up while one is untried.
+  const list = [...models.filter((m) => !dead.has(m)), ...models.filter((m) => dead.has(m))]
+  const out = await generateJsonWithFallback(opts, {
+    models: list,
+    onFallback: async (err, from, to) => {
+      dead.add(from)
+      await ctx?.log(`${label}: ${from} unavailable (${err.status ?? err.code}); switching to ${to}`, 'warn')
+    },
+  })
+  await ctx?.log(`${label}: answered by ${out.model}`)
+  return out
+}
+
+/**
+ * Hard per-request deadline. The SDK's httpOptions.timeout did not fire on 2026-11-23 (a 3.6-flash call hung 14 min),
+ * so the call is aborted AND raced against a timer; the timeout surfaces as a network "timed out" error → next model.
+ */
+export async function withDeadline(model, fn, ms = TEXT_TIMEOUT_MS) {
+  const ac = new AbortController()
+  let timer
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      ac.abort()
+      reject(new ProviderError(PROVIDER, 'network', `Request to ${model} timed out after ${ms} ms`))
+    }, ms)
+  })
+  try {
+    return await Promise.race([fn(ac.signal), deadline])
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -110,7 +158,7 @@ async function callText(model, request, { retries } = {}) {
     async () => {
       await textThrottle()
       try {
-        const res = await sdk().models.generateContent({ model, ...request })
+        const res = await withDeadline(model, (signal) => sdk().models.generateContent({ model, ...request, config: { ...request.config, abortSignal: signal } }))
         await addUsage({ geminiTextReq: 1 })
         return res
       } catch (e) {

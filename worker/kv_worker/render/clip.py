@@ -3,8 +3,7 @@
 The clip is decoded by FFmpeg to rawvideo rgb24 at the output size: fps → 24, scaled to cover 16:9 and centre-cropped.
 Fit to the shot duration D (clip length C, both seconds):
   C >= D  play at native speed, cut at D;
-  C <  D  slow down to fit when the stretch is <= MAX_SLOW (speed >= 1/MAX_SLOW), else play at that slowest speed and
-          hold the last frame for the rest.
+  C <  D  play at native speed, then hold the last frame for the rest (never stretched or looped; Rushit 2026-11-23).
 Frames are read forward only (a new pipe is opened for a backward jump, e.g. a dissolve reading a neighbour).
 """
 
@@ -20,8 +19,6 @@ from PIL import Image
 
 from .motion import FPS
 
-MAX_SLOW = 1.5  # at most 1.5x slower (speed 0.667) before the last frame is held
-
 
 def probe_duration(ffmpeg: str, path: Path) -> float:
     """Clip length in seconds from `ffmpeg -i` (no ffprobe needed)."""
@@ -34,13 +31,13 @@ def probe_duration(ffmpeg: str, path: Path) -> float:
 
 
 def fit_plan(clip_sec: float, shot_sec: float) -> dict:
-    """{speed, frames (source frames used), hold (bool), mode}: how the clip is stretched over the shot."""
+    """{speed, frames (source frames used), hold (bool), mode}: how the clip covers the shot (always native speed)."""
     n = max(1, int(round(clip_sec * FPS)))
-    if clip_sec >= shot_sec:
-        return {"speed": 1.0, "frames": n, "hold": False, "mode": "trim" if clip_sec > shot_sec + 0.05 else "exact"}
-    speed = max(clip_sec / shot_sec, 1 / MAX_SLOW)
-    covered = n / speed / FPS
-    return {"speed": round(speed, 4), "frames": n, "hold": covered < shot_sec - 0.05, "mode": "slow+hold" if covered < shot_sec - 0.05 else "slow"}
+    if clip_sec > shot_sec + 0.05:
+        return {"speed": 1.0, "frames": n, "hold": False, "mode": "trim"}
+    if clip_sec >= shot_sec - 0.05:
+        return {"speed": 1.0, "frames": n, "hold": False, "mode": "exact"}
+    return {"speed": 1.0, "frames": n, "hold": True, "mode": "hold"}
 
 
 class ClipShot:
@@ -53,7 +50,7 @@ class ClipShot:
         self.plan = fit_plan(self.clip_sec, shot_sec)
         self.warnings: list[str] = []
         if self.clip_sec < shot_sec - 0.05:
-            self.warnings.append(f"motion clip {self.clip_sec:.1f} s for a {shot_sec:.1f} s shot: {self.plan['mode']} (speed {self.plan['speed']:.2f})")
+            self.warnings.append(f"motion clip {self.clip_sec:.1f} s for a {shot_sec:.1f} s shot: last frame held for {shot_sec - self.clip_sec:.1f} s")
         self.proc: subprocess.Popen | None = None
         self.pos = -1  # index of the last frame read from the pipe
         self.last: np.ndarray | None = None

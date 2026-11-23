@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { config } from '../config.js'
 import { Asset } from '../models/Asset.js'
 import { Project } from '../models/Project.js'
-import { generateJson } from '../providers/gemini.js'
+import { generateText } from '../providers/gemini.js'
 import { renderPrompt, loadPrompt } from '../lib/template.js'
 import { safeResolve } from '../lib/files.js'
 import { OcrSchema, CleanupSchema, applyChanges } from '../lib/schemas/source.js'
@@ -32,7 +32,7 @@ export async function runOcr({ projectId }, ctx) {
     const file = asset && safeResolve(config.storageDir, asset.path)
     if (!file) throw stepError('missing_file', `Page ${i + 1} image is missing.`, 'Re-upload the page.')
     const buffer = await readFile(file)
-    const out = await generateJson({ system: systemPrompt(), prompt: loadPrompt('text-ocr'), schema: OcrSchema, images: [{ buffer, mimeType: asset.mime }], temperature: 0 })
+    const out = await generateText({ system: systemPrompt(), prompt: loadPrompt('text-ocr'), schema: OcrSchema, images: [{ buffer, mimeType: asset.mime }], temperature: 0 }, { ctx, label: `ocr page ${i + 1}` })
     model = out.model
     await Project.updateOne({ _id: projectId }, {
       $set: { [`source.pages.${i}.ocrText`]: out.data.text, [`source.pages.${i}.ocrConfidence`]: out.data.confidence, [`source.pages.${i}.unreadable`]: out.data.unreadable, [`source.pages.${i}.cleanText`]: null, [`source.pages.${i}.changes`]: [] },
@@ -53,7 +53,7 @@ export async function runCleanup({ projectId }, ctx) {
   let total = 0
   for (const [n, { p, i }] of todo.entries()) {
     await ctx.checkCancelled()
-    const out = await generateJson({ system: systemPrompt(), prompt: renderPrompt('text-ocr-cleanup', { ocrText: p.ocrText }), schema: CleanupSchema, temperature: 0 })
+    const out = await generateText({ system: systemPrompt(), prompt: renderPrompt('text-ocr-cleanup', { ocrText: p.ocrText }), schema: CleanupSchema, temperature: 0 }, { ctx, label: `cleanup page ${i + 1}` })
     model = out.model
     // Keep only changes that apply to the OCR text, so every change can be reverted deterministically.
     const changes = out.data.changes.filter((c) => c.before && c.before !== c.after && p.ocrText.includes(c.before)).map((c) => ({ ...c, reverted: false }))

@@ -22,7 +22,7 @@ from ..ffmpeg import run
 from ..media.composite import Item, compose_frame, inputs_hash
 from ..media.contact_sheet import font
 from ..media.heights import LENGTH_DIV, is_length, load_heights
-from ..media.plate import MOODS
+from ..media.plate import MOODS, plate_colours, trim_frame
 from ..store import load_asset_image, project_dir, rel_path, save_image_asset
 
 # Behaviour → the frame shown on the key frame (the first frame of its motion; PROMPTS §3.8 / server poses.js).
@@ -90,6 +90,14 @@ def build_scene(db, storage, cfg, shot: dict):
         _, tex = load_asset_image(db, storage, pl["textureAssetId"])
         plate = {"paint": paint.convert("RGBA"), "texture": tex.convert("L"), "groundY": float(pl["groundLine"]["y"]), "band": pl.get("band")}
         sources["plate"] = [str(pl["paintAssetId"]), str(pl["textureAssetId"])]
+        src_id = (pl.get("processing") or {}).get("sourceAssetId") or pl.get("assetId")
+        if src_id:  # the original set image: rendered as is (day) or recoloured whole (drama/night), never re-assembled
+            _, src = load_asset_image(db, storage, src_id)
+            src = trim_frame(src.convert("RGB"), pl.get("frame") or {})
+            if src.size != plate["paint"].size:
+                src = src.resize(plate["paint"].size, Image.LANCZOS)
+            plate["source"] = src
+            plate["colours"] = plate_colours(src, plate["paint"])  # (paint/texture derive from it: same inputs hash)
     else:
         warnings.append(f"location {shot['locationKey']}: no plate split; plain mood wall used")
 

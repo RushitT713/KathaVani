@@ -7,7 +7,8 @@ from PIL import Image, ImageDraw
 
 from kv_worker.media.border import render_border
 from kv_worker.media.heights import base_px, figure_px, load_heights
-from kv_worker.media.plate import plate_band, MOODS, detect_plate_frame, ground_line, mood_preview, split_plate, trim_frame
+from kv_worker.media.plate import (MOODS, detect_plate_frame, ground_line, mood_paint, mood_preview, mood_target, plate_band, recolour_mood,
+                                   split_plate, trim_frame)
 
 WALL = (157, 17, 0)  # the ChatGPT red, #9D1100
 WHITE = (240, 236, 228)
@@ -43,10 +44,25 @@ def test_texture_is_normalised_and_mood_recolours_without_touching_paint():
     paint, tex, _ = split_plate(img)
     t = np.asarray(tex, np.float32)
     assert 120 < np.median(t) < 136  # wall ≈ 1.0 (128)
-    day = np.asarray(mood_preview(paint, tex, MOODS["day"], max_w=4096), np.float32)
-    night = np.asarray(mood_preview(paint, tex, MOODS["night"], max_w=4096), np.float32)
-    assert abs(day[20, 20, 0] - 157) < 15 and night[20, 20, 2] > night[20, 20, 0]  # wall recoloured
-    assert np.abs(day[gy + 2, 500] - night[gy + 2, 500]).max() < 6  # paint unchanged
+    src = np.asarray(img, np.float32)
+    day = np.asarray(mood_preview(img, paint, MOODS["day"], max_w=4096), np.float32)
+    night = np.asarray(mood_preview(img, paint, MOODS["night"], max_w=4096), np.float32)
+    assert np.array_equal(day, src)  # day = the original set, untouched
+    assert night[20, 20, 2] > night[20, 20, 0]  # wall recoloured
+    assert np.abs(night[gy + 2, 500] - np.array([243, 237, 226])).max() < 20  # paint stays paint (#F3EDE2)
+
+
+def test_mood_recolour_keeps_every_stroke():
+    """Whole-image recolour (M5): a 1 px anti-aliased hairline keeps its wall/paint mix in every mood (the old
+    paint/texture split dropped such strokes)."""
+    wall, pnt = np.array([150, 20, 2], np.float32), np.array([240, 205, 180], np.float32)
+    share = np.linspace(0, 1, 64, dtype=np.float32)[None, :, None]  # 0 = wall .. 1 = paint (edge pixels in between)
+    rgb = np.clip(np.rint(wall * (1 - share) + pnt * share), 0, 255).astype(np.uint8)
+    for mood, colour in MOODS.items():
+        out = recolour_mood(rgb, wall, pnt, colour).astype(np.float32)
+        w2, p2 = mood_target(wall, colour), mood_paint(pnt, colour)
+        got = ((out - w2) @ (p2 - w2)) / float((p2 - w2) @ (p2 - w2))  # projection onto wall→paint
+        assert np.abs(got[0] - share[0, :, 0]).max() < 0.03, mood
 
 
 def test_wall_margin_is_not_a_frame_but_a_cream_frame_is():

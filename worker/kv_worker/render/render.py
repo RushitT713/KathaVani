@@ -28,7 +28,7 @@ from .timeline import DIP_FRAMES, DISSOLVE_FRAMES, load_timeline
 
 SIZES = {"preview": (1280, 720), "final": (1920, 1080)}
 CRF, PRESET = "18", "veryfast"
-RENDERER_VERSION = 1
+RENDERER_VERSION = 4
 MOOD_XFADE = 0.5
 
 
@@ -198,15 +198,18 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
 
     # 2. subtitles + cards
     evts = subs.events(tl.lines())
-    (out_dir / "subs.ass").write_text(subs.ass_doc(evts, size), encoding="utf-8")
+    border_p = assets / "style" / "warli-border.png"
+    border = Image.open(border_p).convert("RGBA") if border_p.is_file() else None
+    blocks = _border_strips(border, size) if border is not None else []
+    strip = (blocks[-1][0], blocks[-1][1]) if blocks and blocks[-1][1] >= H - 1 else None  # the bottom border strip
+    widths = subs.measure_widths(cfg.ffmpeg, assets / "fonts", [t for _, _, t in evts], size, work)
+    (out_dir / "subs.ass").write_text(subs.ass_doc(evts, size, strip, widths), encoding="utf-8")
     (out_dir / "subtitles.gu.srt").write_text(subs.srt_doc(evts), encoding="utf-8")
     title_gu = (tl.title or {}).get("gu") or (tl.title or {}).get("en") or ""
     title_png = cards.title_card(cfg.ffmpeg, assets, title_gu, work / "title.png", size)
     end_png = cards.end_card(cfg.ffmpeg, assets, work / "end.png", size)
 
     # 3. frames → FFmpeg
-    border_p = assets / "style" / "warli-border.png"
-    border = Image.open(border_p).convert("RGBA") if border_p.is_file() else None
     frames = Frames(db, cfg, tl, size, border, load_sky(assets), Image.open(title_png), Image.open(end_png))
     N = tl.frames
     video = out_dir / "video.mp4"

@@ -155,7 +155,7 @@ def media_plate(payload: dict, ctx) -> dict:
     tex_id = save_image_asset(db, storage, pid, folder, f"texture-{stamp}.png", texture, role="plate-texture", source_asset_id=src_id, slot=slot, meta=meta)
     previews = {}
     for mood, colour in MOODS.items():
-        previews[mood] = save_image_asset(db, storage, pid, folder, f"mood-{mood}-{stamp}.png", mood_preview(paint, texture, colour), role=f"plate-{mood}", source_asset_id=src_id, slot=slot, meta={"mood": mood})
+        previews[mood] = save_image_asset(db, storage, pid, folder, f"mood-{mood}-{stamp}.png", mood_preview(trimmed, paint, colour), role=f"plate-{mood}", source_asset_id=src_id, slot=slot, meta={"mood": mood})
     db["locations"].update_one(
         {"_id": loc["_id"], "plate.assetId": src_id},
         {"$set": {

@@ -131,7 +131,7 @@ export async function runImageGenerate({ projectId, slot, note = null, batchId =
 
       let judged = null
       try {
-        judged = await judge({ candidate: png, ref: refs[0]?.buffer ?? null, kind: spec.judgeKind, intent: spec.intent, signatureFeatures: doc.signatureFeatures ?? [], styleCore: preset.styleCore })
+        judged = await judge({ candidate: png, ref: refs[0]?.buffer ?? null, kind: spec.judgeKind, intent: spec.intent, signatureFeatures: doc.signatureFeatures ?? [], styleCore: preset.styleCore, ctx })
       } catch (e) {
         await ctx.log(`judge unavailable (${e.code ?? e.message}); keeping the image unjudged`, 'warn')
       }

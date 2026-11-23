@@ -1,7 +1,7 @@
 // Warli checklist judge (PROMPTS §6) via Gemini vision, temperature 0. Advisory: drives auto-retry and is shown
 // on the slot; approval never depends on it.
 import sharp from 'sharp'
-import { generateJson } from '../providers/gemini.js'
+import { generateText } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { JudgeChecklistSchema, summariseJudge } from '../lib/schemas/judge.js'
 
@@ -36,16 +36,16 @@ const shrink = (buf, max = 1024) => sharp(buf).resize(max, max, { fit: 'inside',
 /**
  * @returns {{ data, summary: {score, issues, verdict, reason}, model }}
  */
-export async function judgeImage({ candidate, ref = null, kind, intent, signatureFeatures = [], styleCore, call }) {
+export async function judgeImage({ candidate, ref = null, kind, intent, signatureFeatures = [], styleCore, call, ctx }) {
   const images = [{ buffer: await shrink(candidate), mimeType: 'image/png' }]
   if (ref) images.push({ buffer: await shrink(ref, 768), mimeType: 'image/png' })
   const expected = CHAR_KINDS.has(kind) ? signatureFeatures : []
-  const out = await generateJson({
+  const out = await generateText({
     prompt: renderPrompt('judge-checklist', judgeVars(kind, { intent, signatureFeatures: expected, styleCore })),
     schema: JudgeChecklistSchema,
     images,
     temperature: 0,
     ...(call ? { call } : {}),
-  })
+  }, { ctx, label: `judge ${kind}` })
   return { data: out.data, summary: summariseJudge(out.data, expected), model: out.model }
 }

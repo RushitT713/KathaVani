@@ -1,0 +1,20 @@
+{
+  "note": "S2i motion prompts. deapi.mjs gen refuses a shot until its prompt is \"approved\": true (set by Rushit) and --confirm is passed.",
+  "model": "Ltx2_5_22B_Dist_INT8",
+  "width": 1344,
+  "height": 768,
+  "fps": 24,
+  "frames": 121,
+  "steps": 8,
+  "seed": 7,
+  "shots": {
+    "s16": {
+      "approved": true,
+      "prompt": "Flat Warli folk painting on a red mud wall, white paint figures, completely static camera, no zoom, no pan. The white crocodile on the river bank slowly crawls forward to the left and gently touches the white bride figure with its snout; the bride figure tips over stiffly like a wooden doll and falls flat onto the ground line. The tree, sun, clouds, deer and river lines stay perfectly still. Flat 2D, no shading, no 3D, no new objects, no text."
+    },
+    "s27": {
+      "approved": true,
+      "prompt": "Flat Warli folk painting on a red mud wall, white paint figures, completely static camera, no zoom, no pan. The white jackal standing by the banyan tree throws its head back laughing, then turns and trots quickly away to the right out of the frame. The white crocodile in the river below opens its jaws in anger and thrashes its tail in the water. The tree, sun, clouds, deer and river lines stay still. Flat 2D, no shading, no 3D, no new objects, no text."
+    }
+  }
+}

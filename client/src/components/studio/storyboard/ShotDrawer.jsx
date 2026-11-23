@@ -154,7 +154,7 @@ function MotionClip({ projectId, shot }) {
           </div>
           <video src={clip.url} controls muted loop preload="metadata" style={{ maxWidth: '100%' }} />
           {clip.outdated ? <div className="note warn small">The key frame changed after this clip was uploaded: check that the clip still matches, or make a new one.</div> : null}
-          <p className="muted small">Fit to the shot: scaled and cropped to 16:9; longer clips are cut, shorter ones slow down (up to 1.5×) then hold the last frame.</p>
+          <p className="muted small">Fit to the shot: scaled and cropped to 16:9; longer clips are cut, shorter ones play at normal speed then hold the last frame.</p>
         </div>
       ) : <p className="muted small">Procedural animation in use.</p>}
       <ErrorNote error={act.error ?? promptErr} />
