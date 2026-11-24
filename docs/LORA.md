@@ -77,8 +77,8 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
 
 1. On Kaggle: **Create → New Notebook → File → Import Notebook** → upload the `.ipynb`. Set the session options
    and add the dataset as in §4.
-2. **Quick test first.** Cell 1 has `QUICK_TEST = True`. Click **Run All** and stay on the page (~20–30 min: install,
-   model download, 30 steps, two sample images). What to check:
+2. **Quick test first.** Cell 1 has `QUICK_TEST = True`. Click **Run All** and stay on the page (~45 min: install,
+   model download, 30 steps, two rounds of two 512 px samples). What to check:
    - cell 2 prints the GPU (Tesla T4) and `-> training dtype: bf16 (emulated: … slower than fp16)`. Training is
      always bf16: fp16 overflows the klein model (black samples, `nan` loss);
    - cell 3 prints `flux2_klein_4b found` (a red `ERROR: pip's dependency resolver…` block above it, listing
@@ -89,13 +89,13 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
 
    If something fails, copy the last ~30 lines of the failing cell's output and send them to Claude Code.
 3. **The real run.** Set `QUICK_TEST = False` in cell 1. Click **Save Version** (top right) → **Save & Run All
-   (Commit)** → **Save**. It runs in the background, up to Kaggle's 12-hour limit; expect several hours on a T4.
+   (Commit)** → **Save**. It runs in the background; cell 1 prints the ETA (~6 h on a T4: 1500 steps at 640 px).
    You can close the browser. Follow it under *Your Work → Notebooks → (this notebook) → Versions*. It uses part of
    your weekly GPU hours.
 4. **Download.** Open the finished version → **Output** → download `kthwarli-v1-output.zip`. Inside:
-   - `kthwarli-v1_000000250.safetensors` … (one LoRA per 250 steps), `kthwarli-v1.safetensors` (the last step);
-   - `samples/` and `samples-sheet.jpg` (one row per checkpoint, one column per test prompt: king, drummer, poor man
-     bowing, royal court, empty village street, jackal);
+   - the last 4 step LoRAs (`kthwarli-v1_000000750.safetensors` … `_000001250`, one per 250 steps) and
+     `kthwarli-v1.safetensors` (step 1500);
+   - `samples/` and `samples-sheet.jpg` (two rows, step 750 and step 1500; two columns, king and royal court);
    - `kthwarli-v1.yaml` (the exact settings) and `train.log`.
 5. **Pick a checkpoint from the sheet, not the loss.** Choose the earliest step where the figures clearly look
    Warli and still follow their prompt. Later steps start copying the training images. Put the chosen
@@ -106,14 +106,26 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
 installed` (the memory fix; re-import the latest notebook if it isn't). If it still fails while "Caching text embeddings",
 set `LAYER_OFFLOAD = True` in cell 1; if it fails during the training steps, set `RESOLUTIONS = [512]`. Then Run All again.
 
-Settings live in cell 1 (rank 32/16, 2000 steps, lr 1e-4, batch 1 × 2 accumulation, `resolution: [768]`). In
-ai-toolkit, `768` is a pixel budget per image (width × height ≤ 768²) and the aspect ratio is kept, so wide scenes
-train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`.
+Settings live in cell 1 (rank 32/16, 1500 steps, lr 1e-4, batch 1, no accumulation, `resolution: [640]`). In
+ai-toolkit, `640` is a pixel budget per image (width × height ≤ 640²) and the aspect ratio is kept, so wide scenes
+train at about 848×480 and 3:2 pairs at about 784×528. Out of memory or too slow → `RESOLUTIONS = [512]`.
 
-**Hard stop in cell 7:** it kills the run and prints why if a baseline sample (made before step 1) is black or the
-loss becomes `nan`. The fix it suggests: in cell 1 set `QTYPE = "qint8"`; if that also fails, `QUANTIZE = False`. At the
-end, cell 7 prints `[timing] … s per step` and an estimate for the 2000-step run: send that line to Claude Code
-before starting the real run.
+**Time budget (T4, bf16, measured 2026-11-24 at 768 px: 17.5 s per image-step, 592 s per 768 px sample):**
+
+| resolution | training (1500 steps) | samples (4 × 512 px) | setup | total |
+|---|---|---|---|---|
+| 768 | 7.3 h | 0.2 h | ~0.5 h | 8.0 h, too tight |
+| **640** (chosen) | **5.1 h** | 0.2 h | ~0.5 h | **~5.8 h** |
+| 512 | 3.2 h | 0.2 h | ~0.5 h | 4.0 h |
+
+Smaller sizes are estimated by scaling the 768 timing by pixel count. Cell 7 prints an `[eta]` line every 10 minutes
+from the real speed. A **time guard** stops training at 11 h of session so cell 8 still zips the checkpoints saved
+so far (one every 250 steps).
+
+**Hard stop in cell 7:** it kills the run and prints why if the loss becomes `nan` or a sample is black. There are
+no baseline samples before step 1 (they cost ~10 min each); the NaN check catches the fp16-style failure at step 1.
+The fix it suggests: in cell 1 set `QTYPE = "qint8"`; if that also fails, `QUANTIZE = False`. At the end, cell 7
+prints `[timing] … s per step`; check it against the table before starting the real run.
 
 ## 6. Generate a project's images with the LoRA
 
