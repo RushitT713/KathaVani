@@ -24,7 +24,8 @@ It only processes what is new, and:
   training folder (they are blown up from ~300 px and look soft; the section E animals replace them);
 - writes a caption `.txt` next to every image with Gemini 3.8-flash, falling back to 3.6-flash (what is in the
   picture only, never the style). If both are busy it waits and retries, then leaves the image for the next run.
-  flash-lite is not used because its captions were often wrong. Override with `--caption-models`;
+  flash-lite is not used because its captions were often wrong. Override with `--caption-models`. The free tier
+  allows only 20 requests a day per model (resets 13:30 IST), so a full re-caption of ~60 images takes two days;
 - writes `datasets\warli-v1-report.md`: counts per category, facing, duplicates, and anything with a border, text,
   off-palette colours or a wall colour far from `#9D1100`.
 
