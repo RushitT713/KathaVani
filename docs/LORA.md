@@ -79,7 +79,8 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
    and add the dataset as in §4.
 2. **Quick test first.** Cell 1 has `QUICK_TEST = True`. Click **Run All** and stay on the page (~20–30 min: install,
    model download, 30 steps, two sample images). What to check:
-   - cell 2 prints the GPU (Tesla T4) and `-> training dtype: bf16` or `fp16`;
+   - cell 2 prints the GPU (Tesla T4) and `-> training dtype: bf16 (emulated: … slower than fp16)`. Training is
+     always bf16: fp16 overflows the klein model (black samples, `nan` loss);
    - cell 3 prints `flux2_klein_4b found` (a red `ERROR: pip's dependency resolver…` block above it, listing
      packages like bigframes or ydata-profiling, is a harmless warning about Kaggle's own packages);
    - cell 5 prints the image count, which must match your dataset folder;
@@ -107,8 +108,12 @@ set `LAYER_OFFLOAD = True` in cell 1; if it fails during the training steps, set
 
 Settings live in cell 1 (rank 32/16, 2000 steps, lr 1e-4, batch 1 × 2 accumulation, `resolution: [768]`). In
 ai-toolkit, `768` is a pixel budget per image (width × height ≤ 768²) and the aspect ratio is kept, so wide scenes
-train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`. `nan` loss with fp16 →
-`FORCE_DTYPE = "bf16"` in cell 2.
+train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`.
+
+**Hard stop in cell 7:** it kills the run and prints why if a baseline sample (made before step 1) is black or the
+loss becomes `nan`. The fix it suggests: in cell 1 set `QTYPE = "qint8"`; if that also fails, `QUANTIZE = False`. At the
+end, cell 7 prints `[timing] … s per step` and an estimate for the 2000-step run: send that line to Claude Code
+before starting the real run.
 
 ## 6. Generate a project's images with the LoRA
 
