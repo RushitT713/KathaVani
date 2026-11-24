@@ -60,3 +60,6 @@ assets/audio/**/*.wav
 # Local deliverables (rendered videos, motion-job zips) and downloaded reference clips
 deliverables/
 miscellaneous/warli-refs/kathavani-clips*
+
+# LoRA dataset (images + captions; rebuilt by scripts/lora/prepare_dataset.py)
+datasets/
