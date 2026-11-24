@@ -80,7 +80,8 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
 2. **Quick test first.** Cell 1 has `QUICK_TEST = True`. Click **Run All** and stay on the page (~20–30 min: install,
    model download, 30 steps, two sample images). What to check:
    - cell 2 prints the GPU (Tesla T4) and `-> training dtype: bf16` or `fp16`;
-   - cell 3 prints `flux2_klein_4b found`;
+   - cell 3 prints `flux2_klein_4b found` (a red `ERROR: pip's dependency resolver…` block above it, listing
+     packages like bigframes or ydata-profiling, is a harmless warning about Kaggle's own packages);
    - cell 5 prints the image count, which must match your dataset folder;
    - cell 7 ends with `exit code 0`;
    - cell 8 shows a small sample sheet. The 30-step images will hardly look Warli yet; that's normal.
