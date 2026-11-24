@@ -81,7 +81,7 @@ export default function AssetSlot({ projectId, slot, label, value, assets, job, 
       </div>
       <div className="slot-meta row">
         {main && <JudgeBadge judge={main.judge ?? value?.judge} />}
-        {main && <span className="small muted">{main.origin === 'uploaded' ? 'uploaded' : `seed ${main.seed ?? '–'} · ${main.neurons ?? '–'} n`}</span>}
+        {main && <span className="small muted">{main.origin === 'uploaded' ? 'uploaded' : main.provider === 'kaggle' ? `Kaggle LoRA · seed ${main.seed ?? '–'}` : `seed ${main.seed ?? '–'} · ${main.neurons ?? '–'} n`}</span>}
         {preview && main && (
           <button className="link-btn" onClick={() => setView(view === 'cutout' ? 'source' : 'cutout')} aria-pressed={view === 'source'}>
             {view === 'cutout' ? 'Show source' : 'Show cut-out'}

@@ -1,0 +1,1 @@
+{{trigger}}, an empty scene with no people and no animals, a long straight ground line across the whole width, below it {{location.band}}, a few small grass tufts on the ground line, plain empty space above the ground line

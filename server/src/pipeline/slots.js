@@ -1,7 +1,9 @@
 // Slot state changes shared by the generate job, uploads, selection and approval. Every image change resets the
 // slot's approval and worker outputs, marks its dependants stale (PRD §5.2; nothing is deleted) and queues the
 // worker step (cut-out or plate split).
+import sharp from 'sharp'
 import { Character } from '../models/Character.js'
+import { Asset } from '../models/Asset.js'
 import { Prop } from '../models/Prop.js'
 import { Location } from '../models/Location.js'
 import { Project } from '../models/Project.js'
@@ -9,6 +11,7 @@ import * as queue from '../jobs/queue.js'
 import { notFound } from '../lib/errors.js'
 import { slotSet, slotValue } from '../lib/slots.js'
 import { parseFrame } from '../lib/poses.js'
+import { sha1, slotDir, slotFileStem, writeProjectFile } from '../lib/assetStore.js'
 
 const MODELS = { char: Character, prop: Prop, loc: Location }
 
@@ -77,4 +80,28 @@ export async function setSlotImage(projectId, parsed, { assetId, candidates, see
   const { doc } = await loadOwner(projectId, parsed)
   const job = await enqueueWorkerStep(projectId, parsed, doc)
   return { staleMarked: stale, workerJobId: job?._id ?? null }
+}
+
+/**
+ * Store uploaded/imported images as Assets of a slot and put them in it (the first becomes the slot image, all become
+ * candidates), in ONE setSlotImage call so the slot is reset and its worker step queued once. Used by the upload
+ * route (provider 'manual') and the Kaggle results import (provider 'kaggle', origin 'generated', with provenance).
+ * @param {{buffer:Buffer, originalName?:string, seed?:number|null, prompt?:string|null, refs?:string[], meta?:object}[]} images
+ */
+export async function ingestSlotImages(projectId, parsed, images, { provider = 'manual', model = null, origin = 'uploaded', tag = 'upload' } = {}) {
+  const assets = []
+  const stamp = Date.now()
+  for (const [i, img] of images.entries()) {
+    const png = await sharp(img.buffer).rotate().png().toBuffer()
+    const info = await sharp(png).metadata()
+    const suffix = images.length > 1 ? `-${i + 1}` : ''
+    const file = await writeProjectFile(projectId, slotDir(parsed), `${slotFileStem(parsed)}-${tag}-${stamp}${suffix}.png`, png)
+    assets.push(await Asset.create({
+      projectId, kind: 'image', role: parsed.part === 'pose' ? parsed.frame : parsed.part, path: file.rel, mime: 'image/png',
+      width: info.width, height: info.height, provider, model, prompt: img.prompt ?? null, refs: img.refs ?? [], seed: img.seed ?? null,
+      origin, originalName: img.originalName ?? null, hash: sha1(png), slot: parsed.slot, meta: img.meta ?? null,
+    }))
+  }
+  const r = await setSlotImage(projectId, parsed, { assetId: assets[0]._id, candidates: assets.map((a) => a._id), seed: assets[0].seed ?? null })
+  return { assets, ...r }
 }

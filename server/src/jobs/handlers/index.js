@@ -5,6 +5,7 @@ import { runAnalyse, runTreatments, runDraft } from '../../pipeline/screenplay.j
 import { runFix, runReviseNote } from '../../pipeline/screenplayFix.js'
 import { runShotPlan } from '../../pipeline/shotplan.js'
 import { runImageGenerate } from '../../pipeline/images.js'
+import { runImageExport, runImageImport } from '../../pipeline/imageExchange.js'
 import { runAudition } from '../../pipeline/voice.js'
 import { runVoiceLine } from '../../pipeline/voiceLines.js'
 import { runVoiceGroup } from '../../pipeline/voiceGroups.js'
@@ -20,6 +21,8 @@ export const handlers = {
   'screenplay.revise': runReviseNote,
   'shotplan.generate': runShotPlan,
   'image.generate': (payload, ctx) => runImageGenerate(payload, ctx),
+  'image.export': (payload, ctx) => runImageExport(payload, ctx),
+  'image.import': (payload, ctx) => runImageImport(payload, ctx),
   'voice.audition': (payload, ctx) => runAudition(payload, ctx),
   'voice.line': (payload, ctx) => runVoiceLine(payload, ctx),
   'voice.group': (payload, ctx) => runVoiceGroup(payload, ctx),

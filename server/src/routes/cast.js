@@ -3,7 +3,6 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import multer from 'multer'
-import sharp from 'sharp'
 import { z } from 'zod'
 import { config } from '../config.js'
 import { badRequest, notFound, AppError } from '../lib/errors.js'
@@ -23,12 +22,12 @@ import { slotPromptSpec, copyPromptText } from '../lib/imagePrompts.js'
 import { checkShotPlan } from '../lib/shotplanChecks.js'
 import { ShotPatchSchema, ShotPlanPutSchema } from '../lib/schemas/shotplan.js'
 import { characterEdit, propEdit, locationEdit, staleUpdate } from '../lib/stale.js'
-import { assetUrl, sha1, slotDir, slotFileStem, writeProjectFile } from '../lib/assetStore.js'
+import { assetUrl, writeProjectFile } from '../lib/assetStore.js'
 import { VOICE_NAMES, PACES } from '../lib/voices.js'
 import { initCast, loadCast, heightsFor } from '../pipeline/cast.js'
 import { shotplanContext, toShotDoc } from '../pipeline/shotplan.js'
 import { presetFor } from '../pipeline/images.js'
-import { loadOwner, setSlotImage, updateSlot, revokeG3 } from '../pipeline/slots.js'
+import { ingestSlotImages, loadOwner, setSlotImage, updateSlot, revokeG3 } from '../pipeline/slots.js'
 import { getProject, enqueueProjectJob } from './projects.js'
 import { g3Blockers } from '../pipeline/gates.js'
 import { enqueueKeyframe } from '../pipeline/storyboard.js'
@@ -267,15 +266,35 @@ castRouter.post('/projects/:id/slots/:slot/upload', upload.single('image'), asyn
   const parsed = parseSlot(req.params.slot)
   if (!req.file) throw badRequest('No image received.', 'Upload one PNG, JPG or WebP file (≤ 20 MB) in the "image" field.')
   await loadOwner(project._id, parsed)
-  const png = await sharp(req.file.buffer).rotate().png().toBuffer()
-  const meta = await sharp(png).metadata()
-  const file = await writeProjectFile(project._id, slotDir(parsed), `${slotFileStem(parsed)}-upload-${Date.now()}.png`, png)
-  const asset = await Asset.create({
-    projectId: project._id, kind: 'image', role: parsed.part === 'pose' ? parsed.frame : parsed.part, path: file.rel, mime: 'image/png',
-    width: meta.width, height: meta.height, provider: 'manual', origin: 'uploaded', originalName: req.file.originalname, hash: sha1(png), slot: parsed.slot,
-  })
-  const r = await setSlotImage(project._id, parsed, { assetId: asset._id, candidates: [asset._id] })
+  const { assets, ...r } = await ingestSlotImages(project._id, parsed, [{ buffer: req.file.buffer, originalName: req.file.originalname }])
+  const asset = assets[0]
   res.json({ assetId: asset._id, ...r, ...(await castView(await getProject(req.params.id))) })
+})
+
+// ── Image exchange with the Kaggle LoRA notebook (docs/LORA.md §6) ─────────────
+const ExportBody = z.object({ includeGenerated: z.boolean().optional(), candidates: z.number().int().min(1).max(4).optional() }).strict()
+
+castRouter.post('/projects/:id/images/export', async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireG2(project)
+  const body = ExportBody.parse(req.body ?? {})
+  const job = await enqueueProjectJob(project._id, 'image.export', body)
+  res.status(202).json({ jobId: job._id })
+})
+
+const importZip = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 300 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) => cb(null, /\.zip$/i.test(file.originalname) || /zip/.test(file.mimetype)),
+})
+
+castRouter.post('/projects/:id/images/import', importZip.single('zip'), async (req, res) => {
+  const project = await getProject(req.params.id)
+  requireG2(project)
+  if (!req.file) throw badRequest('No zip received.', 'Choose the results.zip downloaded from the Kaggle notebook (≤ 300 MB).')
+  const file = await writeProjectFile(project._id, ['exchange'], `import-${Date.now()}.zip`, req.file.buffer)
+  const job = await queue.enqueue({ type: 'image.import', runner: 'node', projectId: project._id, payload: { projectId: String(project._id), zip: file.rel, originalName: req.file.originalname }, maxAttempts: 1 })
+  res.status(202).json({ jobId: job._id })
 })
 
 const SelectBody = z.object({ assetId: z.string() }).strict()

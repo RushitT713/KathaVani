@@ -10,6 +10,7 @@ import CharacterCard from './CharacterCard'
 import { PropCard, LocationCard } from './WorldCards'
 import HeightsPanel from './HeightsPanel'
 import CostBanner from './CostBanner'
+import ImageExchange from './ImageExchange'
 
 const TABS = [
   { key: 'shots', label: 'Shot plan' },
@@ -101,6 +102,7 @@ export default function CastStage({ project }) {
       <div className="stage-intro">
         <p className="muted">Plan the shots, then make every image the video needs: one approved sheet per character, its pose frames (each <span className="mono">_b</span> is an edit of its <span className="mono">_a</span>), the props and one plate per location. Every slot can be regenerated, uploaded or copied as a prompt for another tool.</p>
         <Budget cast={c} />
+        <ImageExchange projectId={project._id} />
       </div>
       <div className="tabs" role="tablist" aria-label="Cast & World">
         {TABS.map((t) => (

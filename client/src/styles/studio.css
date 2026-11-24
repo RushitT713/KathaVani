@@ -289,6 +289,9 @@ ul.plain { list-style: none; padding: 0; margin: 4px 0 12px; display: flex; flex
 .cast-stage h2 { font: 800 1.35rem "Fraunces", serif; margin: 0; }
 .budget-strip { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 8px 0 14px; }
 .budget-strip .bar { flex: 0 0 140px; margin: 0; }
+.exchange-strip { margin: -6px 0 14px; }
+.exchange-strip .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.exchange-strip label { display: inline-flex; gap: 4px; align-items: center; }
 
 .banners { padding: 8px 14px; }
 .cost-banner { padding: 8px 0; border-bottom: 1px dashed var(--line); }
