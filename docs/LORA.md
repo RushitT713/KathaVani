@@ -101,6 +101,10 @@ Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
    `.safetensors` in `D:\kathavani-fyp\deliverables\lora\` (that folder is gitignored) and note the step in
    `docs/DECISIONS.md`.
 
+**If cell 7 says `CUDA out of memory`:** check that its first line is `[run_kv] text encoder / transformer swap
+installed` (the memory fix; re-import the latest notebook if it isn't). If it still fails while "Caching text embeddings",
+set `LAYER_OFFLOAD = True` in cell 1; if it fails during the training steps, set `RESOLUTIONS = [512]`. Then Run All again.
+
 Settings live in cell 1 (rank 32/16, 2000 steps, lr 1e-4, batch 1 × 2 accumulation, `resolution: [768]`). In
 ai-toolkit, `768` is a pixel budget per image (width × height ≤ 768²) and the aspect ratio is kept, so wide scenes
 train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`. `nan` loss with fp16 →
