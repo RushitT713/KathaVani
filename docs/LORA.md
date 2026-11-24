@@ -71,6 +71,40 @@ Options: `--src <folder>`, `--out <folder>`, `--no-caption` (skip Gemini; captio
    For a long training run use **Save Version → Save & Run All (Commit)**: it runs in the background, even with the
    laptop closed, and keeps the output files.
 
-## 5. Train, download, generate
+## 5. Train the LoRA
 
-*(Filled in with the training and generation notebooks.)*
+Notebook: `notebooks\kathavani_lora_train_kaggle.ipynb`.
+
+1. On Kaggle: **Create → New Notebook → File → Import Notebook** → upload the `.ipynb`. Set the session options
+   and add the dataset as in §4.
+2. **Quick test first.** Cell 1 has `QUICK_TEST = True`. Click **Run All** and stay on the page (~20–30 min: install,
+   model download, 30 steps, two sample images). What to check:
+   - cell 2 prints the GPU (Tesla T4) and `-> training dtype: bf16` or `fp16`;
+   - cell 3 prints `flux2_klein_4b found`;
+   - cell 5 prints the image count, which must match your dataset folder;
+   - cell 7 ends with `exit code 0`;
+   - cell 8 shows a small sample sheet. The 30-step images will hardly look Warli yet; that's normal.
+
+   If something fails, copy the last ~30 lines of the failing cell's output and send them to Claude Code.
+3. **The real run.** Set `QUICK_TEST = False` in cell 1. Click **Save Version** (top right) → **Save & Run All
+   (Commit)** → **Save**. It runs in the background, up to Kaggle's 12-hour limit; expect several hours on a T4.
+   You can close the browser. Follow it under *Your Work → Notebooks → (this notebook) → Versions*. It uses part of
+   your weekly GPU hours.
+4. **Download.** Open the finished version → **Output** → download `kthwarli-v1-output.zip`. Inside:
+   - `kthwarli-v1_000000250.safetensors` … (one LoRA per 250 steps), `kthwarli-v1.safetensors` (the last step);
+   - `samples/` and `samples-sheet.jpg` (one row per checkpoint, one column per test prompt: king, drummer, poor man
+     bowing, royal court, empty village street, jackal);
+   - `kthwarli-v1.yaml` (the exact settings) and `train.log`.
+5. **Pick a checkpoint from the sheet, not the loss.** Choose the earliest step where the figures clearly look
+   Warli and still follow their prompt. Later steps start copying the training images. Put the chosen
+   `.safetensors` in `D:\kathavani-fyp\deliverables\lora\` (that folder is gitignored) and note the step in
+   `docs/DECISIONS.md`.
+
+Settings live in cell 1 (rank 32/16, 2000 steps, lr 1e-4, batch 1 × 2 accumulation, `resolution: [768]`). In
+ai-toolkit, `768` is a pixel budget per image (width × height ≤ 768²) and the aspect ratio is kept, so wide scenes
+train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`. `nan` loss with fp16 →
+`FORCE_DTYPE = "bf16"` in cell 2.
+
+## 6. Generate images with the LoRA
+
+*(Filled in with the generation notebook.)*
