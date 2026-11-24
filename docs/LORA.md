@@ -5,8 +5,7 @@ FLUX.2 [klein] 4B our Warli look from Rushit's ChatGPT images; afterwards any pr
 **`kthwarli`** comes out in that look. Training and batch generation run on a free Kaggle GPU, not on this laptop
 (the RTX 3050's 4 GB is far too small).
 
-Status: **Part 1 (dataset) is ready.** Parts 3–5 (training, generating, back into the app) arrive with the two
-notebooks and the dashboard Export/Import buttons.
+Status: dataset (§1), training (§5) and generation + import (§6) are ready; nothing has run on Kaggle yet.
 
 ---
 
@@ -105,6 +104,38 @@ ai-toolkit, `768` is a pixel budget per image (width × height ≤ 768²) and th
 train at about 1024×576 and 3:2 pairs at about 944×624. Out of memory → `RESOLUTIONS = [512]`. `nan` loss with fp16 →
 `FORCE_DTYPE = "bf16"` in cell 2.
 
-## 6. Generate images with the LoRA
+## 6. Generate a project's images with the LoRA
 
-*(Filled in with the generation notebook.)*
+Notebook: `notebooks\kathavani_images_kaggle.ipynb`. It runs the fast **distilled** klein 4B (4 steps) with your LoRA.
+A LoRA trained on the base model works on it, and BFL and Hugging Face recommend that combination. Each round is
+export → Kaggle → import, mirroring the app's order: **sheets first**, then the `_a` frames, singles, props and plates
+(each `_a` uses its approved sheet as a reference image), then the `_b` frames (each uses its approved `_a`).
+
+**Once: upload the LoRA as a dataset.** kaggle.com → Create → New Dataset → drag in the chosen `.safetensors` file
+(from §5) → title `kathavani-lora` → Private → Create. A new LoRA later → *New Version* of the same dataset.
+
+**Every round:**
+1. **Studio → Cast & World → Export image jobs.** It lists every slot that is waiting for an image and whose
+   reference is approved. Tick *include unapproved images* to also redo images you haven't approved yet; approved
+   images are never exported. When the job is done, click **Download jobs zip**.
+2. **Upload the jobs zip to Kaggle:** the first time, Create → New Dataset → drag in the zip → title
+   `kathavani-image-jobs` → Private → Create. Next rounds: open that dataset → **New Version** → upload the new zip.
+3. **Open the notebook on Kaggle** (Import Notebook the first time). Under *Input* it needs both datasets,
+   `kathavani-lora` and `kathavani-image-jobs`. Use *GPU T4 x2* and Internet On, then **Run All**.
+   - Cell 4 lists the slots, sizes and references.
+   - Cell 6 shows one king **without | with** the LoRA. The right half must look Warli; if not, the LoRA did not load.
+   - Cell 7 makes 2 candidates per slot (rough guess: tens of seconds per image on a T4).
+   - Cell 8 shows a contact sheet and writes `results.zip`. Click the link or use Output → download.
+4. **Studio → Cast & World → Import image results…** → choose `results.zip`. Every slot gets its candidates; the
+   cut-out runs as for an upload. Then pick and **Approve** as usual. Each image's details show *Kaggle LoRA · seed …*.
+   Approved slots are skipped, never replaced. The import also accepts a zip of images you made elsewhere, if each
+   is named after its slot (`char__jackal__sheet.png`, `prop__banyan.png`, `loc__river__plate.png`).
+
+Settings (cell 1): `LORA_PICK` picks a checkpoint when the dataset has several files; `LORA_SCALE` (0.8–1.2) sets
+the LoRA strength; `CANDIDATES` sets the number per slot; `ONLY_SLOTS` redoes only some slots; `USE_REFS = False`
+turns off the reference image. For the slower but sometimes sharper base model, set
+`MODEL = "black-forest-labs/FLUX.2-klein-base-4B"`, `STEPS = 50`, `GUIDANCE = 4.0`.
+
+If an image keeps coming out wrong, edit that character's or prop's description in Cast & World and export again.
+The notebook prompt is `kthwarli, ` + that description, without the words "Warli", "stylized" and "white". Cloudflare
+generation stays available for any slot.
