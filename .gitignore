@@ -63,3 +63,4 @@ miscellaneous/warli-refs/kathavani-clips*
 
 # LoRA dataset (images + captions; rebuilt by scripts/lora/prepare_dataset.py)
 datasets/
+models/
