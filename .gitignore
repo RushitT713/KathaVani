@@ -85,3 +85,5 @@ renders/
 docs/documents/*.pptx
 # Reference material (kept locally, not published)
 miscellaneous/
+# Landing originals over 3 MB: only the .webp is published
+client/public/stills/shiva-parvati-asur.png
