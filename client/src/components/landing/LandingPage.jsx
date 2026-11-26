@@ -7,6 +7,58 @@ import { useEffect } from 'react'
 import Sidebar from '../common/Sidebar'
 import Drawer from '../common/Drawer'
 
+const STAGES = [
+  {
+    n: '૧', title: 'Source', gate: 1, in: 'page photo or text', out: 'clean story',
+    body: 'A photo of an old page or typed text becomes clean Gujarati text (Gemini Vision OCR + a cleanup review).',
+  },
+  {
+    n: '૨', title: 'Screenplay', gate: 2, in: 'story', out: 'screenplay, cast, scenes',
+    body: 'The story is analysed, drafted as a narrated screenplay, critiqued and revised for logic, pacing, pure Gujarati and reverence.',
+  },
+  {
+    n: '૩', title: 'Cast & World', gate: 3, in: 'cast notes', out: 'character sheets, poses, sets',
+    body: 'Every character, prop and place is painted in one Warli style by our own trained LoRA (kthwarli on FLUX.2 Klein). Characters become cut-outs that stay identical in every shot.',
+  },
+  {
+    n: '૪', title: 'Voices', in: 'screenplay + voice cast', out: 'timed audio lines',
+    body: 'Gujarati narration plus a distinct voice for every character, with per-line emotion (Gemini TTS).',
+  },
+  {
+    n: '૫', title: 'Storyboard', gate: 4, in: 'scenes + art + audio', out: 'storyboard',
+    body: 'Shots are planned and composed: characters placed on their sets, framing chosen, animatic previewed.',
+  },
+  {
+    n: '૬', title: 'Render & Export', gate: 5, in: 'storyboard', out: '1080p MP4 + SRT + thumbnail + YouTube text',
+    body: 'Pop-up reveals, breathing, camera pans and push-ins, ambience and Gujarati subtitles, mixed to −14 LUFS.',
+  },
+]
+
+const CAST = [
+  {
+    src: '/cast/jackal.webp', gu: 'શિયાળ', en: 'The Jackal', role: 'clever trickster',
+    look: 'white Warli figure, pointed ears, crescent tail', voice: 'quick, playful', from: 'શિયાળ અને મગર',
+    alt: 'The Jackal (શિયાળ): a white Warli jackal on a red mud wall',
+  },
+  {
+    src: '/cast/crocodile.webp', gu: 'મગર', en: 'The Crocodile', role: 'greedy river-dweller',
+    look: 'long jaw, zig-zag back, triangle patterns', voice: 'deep, gravelly', from: 'શિયાળ અને મગર',
+    alt: 'The Crocodile (મગર): a white Warli crocodile on a red mud wall',
+  },
+  {
+    src: '/cast/bhasmasura.webp', gu: 'ભસ્માસુર', en: 'Bhasmasura', role: 'boon-drunk asura',
+    look: 'bull horns, bead necklace, patterned dhoti', voice: 'rough, menacing', from: 'ભસ્માસુર',
+    alt: 'Bhasmasura (ભસ્માસુર): a white Warli asura with bull horns on a red mud wall',
+  },
+]
+
+const SWATCHES = [
+  ['#F0E4D4', 'white paint'],
+  ['#9D1100', 'terracotta'],
+  ['#6E0B00', 'deep red'],
+  ['#1E2A5A', 'night indigo'],
+]
+
 export default function LandingPage() {
   useEffect(() => {
     const mq = window.matchMedia('(min-width:1024px) and (pointer:fine)')
@@ -209,7 +261,16 @@ export default function LandingPage() {
             </div>
             <div style={{ position: 'relative' }}>
               <div className="cine">
-                <svg viewBox="0 0 478 200" preserveAspectRatio="xMidYMid slice" aria-label="Illustrated village scene">
+                <img
+                  className="still"
+                  src="/stills/shiva-parvati-asura.webp"
+                  width="1536"
+                  height="1024"
+                  style={{ objectPosition: '50% 60%' }}
+                  alt="Warli painting: a horned asura kneels before Shiva and Parvati below the mountains (શિવ-પાર્વતી અને ભસ્માસુર)"
+                />
+                {/* The village scene is still used by the chapter 5 preview via <use href="#sc">. */}
+                <svg className="defs" aria-hidden="true" focusable="false">
                   <g id="sc">
                     <rect width="478" height="200" fill="#efc271" />
                     <circle cx="340" cy="84" r="40" fill="#c2432c" />
@@ -244,7 +305,7 @@ export default function LandingPage() {
             <div style={{ display: 'grid', gap: '22px' }}>
               <p className="label">Chapter ૨ · The idea</p>
               <h2>A storybook that<br />makes itself.</h2>
-              <p>Old folk tales live in fading books and in the memory of elders. Kathavani is an automated pipeline that lifts a story off the page and turns it into a finished Gujarati video, with no studio and no editing.</p>
+              <p>Old folk tales live in fading books and in the memory of elders. Kathavani is an automated pipeline that lifts a story off the page and turns it into a finished Gujarati video: no studio, no editing software, just a few approvals along the way.</p>
               <div className="chips" style={{ color: 'var(--madder)' }}>
                 <span>Gujarati-first</span>
                 <span>Character-consistent</span>
@@ -252,25 +313,30 @@ export default function LandingPage() {
                 <span>Upload-ready</span>
               </div>
               <div className="plate" style={{ width: 'fit-content', flexDirection: 'row', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center', fontWeight: 600 }}>
-                <span>Page</span>→<span>Story</span>→<span>Cast</span>→<span>Frames</span>→<span>Voices</span>→<span>Video</span>
+                <span>Source</span>→<span>Screenplay</span>→<span>Cast &amp; World</span>→<span>Voices</span>→<span>Storyboard</span>→<span>Video</span>
               </div>
             </div>
             <div className="folio">
               <div className="plate page">
                 <p className="label">Scanned page · પાનું ૪૨ · example</p>
                 <p className="gj">
-                  એક <mark>જંગલ<sup>સ્થળ</sup></mark>માં એક <mark>ચતુર શિયાળ<sup>પાત્ર</sup></mark> રહેતું હતું. એક દિવસ તેણે ઊંચી વેલ પર <mark>દ્રાક્ષ<sup>વસ્તુ</sup></mark> જોઈ.
+                  એક <mark>આશ્રમ<sup>સ્થળ</sup></mark>માં ઝાડ નીચે એક <mark>ઋષિ<sup>પાત્ર</sup></mark> પોતાના <mark>શિષ્યો<sup>પાત્ર</sup></mark>ને ભણાવતા હતા. સામે <mark>યજ્ઞકુંડ<sup>વસ્તુ</sup></mark>માં અગ્નિ બળતો હતો.
                 </p>
-                <p className="label" style={{ color: 'var(--ink)', opacity: 0.7 }}>Marked up by the Understand stage</p>
+                <p className="label" style={{ color: 'var(--ink)', opacity: 0.7 }}>Marked up by the Screenplay stage</p>
               </div>
               <div className="arr">↓ read · cast · draw · voice ↓</div>
               <div className="cine">
-                <svg viewBox="0 0 478 200" preserveAspectRatio="xMidYMid slice" aria-label="Dusk village scene">
-                  <use href="#sc" />
-                  <rect width="478" height="200" fill="#1f3060" opacity=".42" />
-                </svg>
+                <img
+                  className="still"
+                  src="/stills/rishi-ashram.webp"
+                  width="1600"
+                  height="900"
+                  loading="lazy"
+                  style={{ objectPosition: '50% 62%' }}
+                  alt="Warli painting: a rishi teaches four disciples under a tree beside a fire altar and a hut (આશ્રમમાં ઋષિ અને શિષ્યો)"
+                />
                 <div className="tc"><i>●</i> SCENE 02 · TAKE 1 · 00:00:11</div>
-                <div className="sub">ચતુર શિયાળે ઊંચી વેલ તરફ જોયું.</div>
+                <div className="sub">ઋષિએ શિષ્યોને એક વાર્તા કહી.</div>
               </div>
             </div>
           </div>
@@ -281,43 +347,19 @@ export default function LandingPage() {
           <p className="label">Chapter ૩ · SCENE ૦૩ · The pipeline</p>
           <h2>Six stages. One finished video.</h2>
           <div className="film">
-            <div className="card">
-              <span className="n">૧</span>
-              <h3>Extract</h3>
-              <p>A photo or scan of an old page becomes clean Gujarati text. Or paste your own.</p>
-              <p className="io"><b>IN</b> scanned page or text<br /><b>OUT</b> clean story text</p>
-            </div>
-            <div className="card">
-              <span className="n">૨</span>
-              <h3>Understand</h3>
-              <p>The story is read for plot, moral, characters, their nature and every setting.</p>
-              <p className="io"><b>IN</b> story text<br /><b>OUT</b> moral, cast, scene list</p>
-            </div>
-            <div className="card">
-              <span className="n">૩</span>
-              <h3>Cast</h3>
-              <p>Each character gets a reference sheet: face, outfit and colours, fixed for good.</p>
-              <p className="io"><b>IN</b> character notes<br /><b>OUT</b> character sheets</p>
-            </div>
-            <div className="card">
-              <span className="n">૪</span>
-              <h3>Frames</h3>
-              <p>Scenes are composed with the right characters against fitting backgrounds.</p>
-              <p className="io"><b>IN</b> scenes + sheets<br /><b>OUT</b> storyboard frames</p>
-            </div>
-            <div className="card">
-              <span className="n">૫</span>
-              <h3>Voices</h3>
-              <p>Gujarati narration plus a distinct voice for every character, timed to the script.</p>
-              <p className="io"><b>IN</b> script + cast<br /><b>OUT</b> per-character audio</p>
-            </div>
-            <div className="card">
-              <span className="n">૬</span>
-              <h3>Video</h3>
-              <p>Animation, audio and subtitles are stitched together and exported.</p>
-              <p className="io"><b>IN</b> frames + audio<br /><b>OUT</b> upload-ready video</p>
-            </div>
+            {STAGES.map((s) => (
+              <div className="card" key={s.n}>
+                <span className="n">{s.n}</span>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+                <p className="io">
+                  <b>IN</b> {s.in}<br /><b>OUT</b> {s.out}
+                  {s.gate && <><br /><b>GATE</b> {s.gate}</>}
+                </p>
+              </div>
+            ))}
           </div>
+          <p className="gates">Five human approval gates: the AI drafts, people decide.</p>
         </section>
 
         {/* ── 4. Cast ────────────────────────────────────────────── */}
@@ -326,51 +368,27 @@ export default function LandingPage() {
             <div style={{ display: 'grid', gap: '18px' }}>
               <p className="label">Chapter ૪ · The cast</p>
               <h2>One face,<br />every frame.</h2>
-              <p>Before a single scene is drawn, every character gets a sheet. Each frame reuses it, so the jackal in scene seven is the very same jackal from scene one.</p>
+              <p>Before a single scene is drawn, every character gets a sheet. Each frame reuses it, so the jackal in the last scene is the very same jackal from the first.</p>
             </div>
-            <div className="duo">
-              <div className="plate">
-                <p className="label">Character sheet · example</p>
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                  <svg width="86" height="110" viewBox="0 0 86 110" aria-hidden="true">
-                    <path d="M43 108l-30-62q30-24 60 0z" fill="#a9342b" stroke="#2a1a12" strokeWidth="3" />
-                    <circle cx="43" cy="30" r="17" fill="#c68a5a" stroke="#2a1a12" strokeWidth="3" />
-                    <path d="M24 24q19-26 38 0z" fill="#e3a622" stroke="#2a1a12" strokeWidth="3" />
-                  </svg>
+            <div className="duo trio">
+              {CAST.map((c, i) => (
+                <div className="plate" key={c.en} style={{ transform: `rotate(${[-0.8, 1.2, -0.4][i]}deg)` }}>
+                  <p className="label">Character sheet</p>
+                  <img className="tile" src={c.src} width="600" height="600" loading="lazy" alt={c.alt} />
                   <div>
-                    <h3>ચતુર શિયાળ</h3>
-                    <p>The Clever Jackal</p>
+                    <h3>{c.gu}</h3>
+                    <p>{c.en}</p>
+                  </div>
+                  <p className="io">
+                    <b>ROLE</b> {c.role}<br /><b>LOOK</b> {c.look}<br /><b>VOICE</b> {c.voice}<br /><b>FROM</b> <span className="gu">{c.from}</span>
+                  </p>
+                  <div className="sw" aria-label="Warli palette">
+                    {SWATCHES.map(([hex, name]) => (
+                      <i key={hex} style={{ background: hex }} title={`${name} ${hex}`} />
+                    ))}
                   </div>
                 </div>
-                <p className="io"><b>ROLE</b> trickster<br /><b>LOOK</b> saffron turban, thin moustache<br /><b>VOICE</b> quick, playful<br /><b>SCENES</b> 2 · 5 · 7</p>
-                <div className="sw">
-                  <i style={{ background: '#a9342b' }}></i>
-                  <i style={{ background: '#e3a622' }}></i>
-                  <i style={{ background: '#c68a5a' }}></i>
-                  <i style={{ background: '#1f3060' }}></i>
-                </div>
-              </div>
-              <div className="plate" style={{ transform: 'rotate(1.2deg)' }}>
-                <p className="label">Character sheet · example</p>
-                <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                  <svg width="86" height="110" viewBox="0 0 86 110" aria-hidden="true">
-                    <path d="M43 108l-30-62q30-24 60 0z" fill="#f4e8cd" stroke="#2a1a12" strokeWidth="3" />
-                    <circle cx="43" cy="30" r="17" fill="#8a5a3a" stroke="#2a1a12" strokeWidth="3" />
-                    <path d="M24 24q19-26 38 0z" fill="#a9342b" stroke="#2a1a12" strokeWidth="3" />
-                  </svg>
-                  <div>
-                    <h3>ભોળો ખેડૂત</h3>
-                    <p>The Simple Farmer</p>
-                  </div>
-                </div>
-                <p className="io"><b>ROLE</b> honest villager<br /><b>LOOK</b> white dhoti, red pagdi, grey moustache<br /><b>VOICE</b> slow, warm<br /><b>SCENES</b> 1 · 3 · 6</p>
-                <div className="sw">
-                  <i style={{ background: '#f4e8cd' }}></i>
-                  <i style={{ background: '#a9342b' }}></i>
-                  <i style={{ background: '#8a5a3a' }}></i>
-                  <i style={{ background: '#3f6d4b' }}></i>
-                </div>
-              </div>
+              ))}
             </div>
           </div>
         </section>
