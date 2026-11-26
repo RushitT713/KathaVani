@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { AppError, badRequest } from '../lib/errors.js'
 import { youtubeText } from '../lib/youtube.js'
 import { Job } from '../models/Job.js'
-import { Project } from '../models/Project.js'
+import { MOTION_STYLES, Project } from '../models/Project.js'
 import * as queue from '../jobs/queue.js'
 import { finalState, isCurrent, latest } from '../pipeline/final.js'
 import { getProject } from './projects.js'
@@ -36,9 +36,16 @@ finalRouter.post('/projects/:id/render', async (req, res) => {
 
 finalRouter.patch('/projects/:id/render-settings', async (req, res) => {
   const project = await getProject(req.params.id)
-  const { keyMoments } = z.object({ keyMoments: z.array(z.string().trim().min(1).max(40)).max(40) }).strict().parse(req.body ?? {})
-  await Project.updateOne({ _id: project._id }, { $set: { 'render.keyMoments': keyMoments } })
-  res.json({ keyMoments })
+  const body = z.object({
+    keyMoments: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
+    motionStyle: z.enum(MOTION_STYLES).optional(),
+  }).strict().parse(req.body ?? {})
+  const set = {}
+  if (body.keyMoments) set['render.keyMoments'] = body.keyMoments
+  if (body.motionStyle) set.motionStyle = body.motionStyle
+  if (!Object.keys(set).length) throw badRequest('Nothing to change.', 'Send keyMoments and/or motionStyle.')
+  await Project.updateOne({ _id: project._id }, { $set: set })
+  res.json({ keyMoments: body.keyMoments ?? project.render?.keyMoments ?? [], motionStyle: body.motionStyle ?? project.motionStyle ?? 'classic' })
 })
 
 finalRouter.post('/projects/:id/export', async (req, res) => {
