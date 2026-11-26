@@ -6,6 +6,7 @@
 import { useEffect } from 'react'
 import Sidebar from '../common/Sidebar'
 import Drawer from '../common/Drawer'
+import HeroTitle from './HeroTitle'
 
 const STAGES = [
   {
@@ -249,7 +250,7 @@ export default function LandingPage() {
           <div className="row cover">
             <div style={{ display: 'grid', gap: '16px' }}>
               <p className="label">Gujarati stories → upload-ready video</p>
-              <h1>કથાવાણી</h1>
+              <HeroTitle />
               <h2 style={{ fontStyle: 'italic', fontWeight: 600 }}>Old stories. New voices.</h2>
               <p>Hand Kathavani a page from a worn old book, or a story of your own. It reads it, draws the cast, builds every frame and gives each character a Gujarati voice of their own.</p>
               <div style={{ display: 'flex', gap: '14px', flexWrap: 'wrap' }}>
