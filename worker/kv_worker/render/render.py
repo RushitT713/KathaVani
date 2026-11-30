@@ -3,6 +3,7 @@
 Frames are composed in Python (scene.ShotRenderer) and piped as rawvideo rgb24 into FFmpeg, which burns the ASS
 subtitles (libass) and muxes the mastered mix. Sequence: title card (3 s) → shots → end card (3 s).
 Transitions: cut; dissolve 12 f; dip to black 8 f out + 8 f in; mood wall crossfade 0.5 s across a cut at one location.
+Motion style (project.motionStyle): "classic" (scene.ShotRenderer, the default) or "living_tableau" (tableau.py).
 """
 
 from __future__ import annotations
@@ -24,11 +25,14 @@ from .clip import ClipShot
 from .cards import filter_path
 from .motion import FPS, ease
 from .scene import ShotRenderer, load_sky
+from .tableau import TableauShotRenderer
+from .tableau_plan import plan_shots
 from .timeline import DIP_FRAMES, DISSOLVE_FRAMES, load_timeline
 
 SIZES = {"preview": (1280, 720), "final": (1920, 1080)}
 CRF, PRESET = "18", "veryfast"
 RENDERER_VERSION = 4
+MOTION_STYLES = ("classic", "living_tableau")
 MOOD_XFADE = 0.5
 
 
@@ -59,8 +63,9 @@ def _fade(arr: np.ndarray, v: float) -> np.ndarray:
 class Frames:
     """Global frame n → RGB uint8 array (H, W, 3)."""
 
-    def __init__(self, db, cfg, tl, size, border, sky, title_img, end_img):
+    def __init__(self, db, cfg, tl, size, border, sky, title_img, end_img, motion_style: str = "classic"):
         self.db, self.cfg, self.tl, self.size = db, cfg, tl, size
+        self.motion_style = motion_style if motion_style in MOTION_STYLES else "classic"
         self.border_1080 = border
         self.strips = _border_strips(border, size) if border is not None else []
         self.sky = sky
@@ -72,6 +77,17 @@ class Frames:
         self.end_n = self.bounds[-1][1] if self.bounds else self.title_n
         self.renderers: dict[int, ShotRenderer] = {}
         self.warnings: list[str] = []
+        self.plans = plan_shots(self.spans) if self.motion_style == "living_tableau" else None
+
+    def _procedural(self, i: int):
+        if self.plans is None:
+            return ShotRenderer(self.db, self.cfg, self.spans[i], self.size, border_1080=self.border_1080, sky=self.sky)
+        prev = None
+        if not self.plans[i].scene_start and i > 0:
+            p = self.renderer(i - 1)
+            prev = p.end_poses() if hasattr(p, "end_poses") else None
+        return TableauShotRenderer(self.db, self.cfg, self.spans[i], self.size, border_1080=self.border_1080, sky=self.sky,
+                                   plan=self.plans[i], prev_poses=prev)
 
     def clip_for(self, i: int) -> ClipShot | None:
         """The uploaded motion clip of shot i, or None (procedural). A missing/unreadable clip falls back with a warning."""
@@ -93,7 +109,7 @@ class Frames:
 
     def renderer(self, i: int):
         if i not in self.renderers:
-            r = self.clip_for(i) or ShotRenderer(self.db, self.cfg, self.spans[i], self.size, border_1080=self.border_1080, sky=self.sky)
+            r = self.clip_for(i) or self._procedural(i)
             self.warnings += [f"{self.spans[i].shot['shotId']}: {w}" for w in r.warnings]
             self.renderers[i] = r
             for k in [k for k in self.renderers if k < i - 1]:
@@ -173,18 +189,28 @@ def chapters(tl) -> list[dict]:
     return out
 
 
-def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, msg=None: None, check=lambda: None, log=lambda m, lvl="info": None) -> dict:
+def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, msg=None: None, check=lambda: None, log=lambda m, lvl="info": None,
+           motion_style: str | None = None, shot_ids: list[str] | None = None, out_dir: Path | None = None, save_asset: bool = True,
+           title_sec: float | None = None, end_sec: float | None = None) -> dict:
+    """motion_style None = the project's `motionStyle` (default "classic"). shot_ids / out_dir / save_asset=False /
+    title_sec / end_sec make a test excerpt that is written to out_dir only (no Asset, the project is not touched)."""
     t_start = time.time()
     size = SIZES.get(mode, SIZES["preview"])
     W, H = size
-    tl = load_timeline(db, project_id)
+    if motion_style is None:
+        from bson import ObjectId
+        motion_style = (db["projects"].find_one({"_id": ObjectId(str(project_id))}, {"motionStyle": 1}) or {}).get("motionStyle") or "classic"
+    if motion_style not in MOTION_STYLES:
+        raise ValueError(f"Unknown motion style {motion_style}.")
+    tl_opts = {k: v for k, v in (("title_sec", title_sec), ("end_sec", end_sec)) if v is not None}
+    tl = load_timeline(db, project_id, shot_ids=shot_ids, **tl_opts)
     if not tl.shots:
         raise ValueError("The project has no shots.")
     missing = [ln.id for ln in tl.lines() if not ln.audio]
     if missing:
         raise ValueError(f"Lines without audio: {', '.join(missing)}")
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    out_dir = project_dir(cfg.storage_dir, project_id, "render", f"{mode}-{stamp}")
+    out_dir = Path(out_dir) if out_dir is not None else project_dir(cfg.storage_dir, project_id, "render", f"{mode}-{stamp}")
     work = out_dir / "work"
     work.mkdir(parents=True, exist_ok=True)
     assets = cfg.assets_dir
@@ -210,7 +236,7 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
     end_png = cards.end_card(cfg.ffmpeg, assets, work / "end.png", size)
 
     # 3. frames → FFmpeg
-    frames = Frames(db, cfg, tl, size, border, load_sky(assets), Image.open(title_png), Image.open(end_png))
+    frames = Frames(db, cfg, tl, size, border, load_sky(assets), Image.open(title_png), Image.open(end_png), motion_style=motion_style)
     N = tl.frames
     video = out_dir / "video.mp4"
     exe = shutil.which(cfg.ffmpeg) or cfg.ffmpeg
@@ -251,11 +277,15 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
         "mode": mode, "size": [W, H], "fps": FPS, "frames": N, "seconds": tl.total, "renderSec": round(time.time() - t_start, 1),
         "frameSec": round(frame_sec, 1), "loudness": {**loud, "delivered": {"I": float(delivered["input_i"]), "TP": float(delivered["input_tp"]), "LRA": float(delivered["input_lra"])}},
         "mix": mix_rep, "subtitles": len(evts), "chapters": chapters(tl), "warnings": frames.warnings, "rendererVersion": RENDERER_VERSION,
+        "motionStyle": motion_style, **({"cameras": [p.move for p in frames.plans]} if frames.plans else {}),
         "shots": [{"shotId": s.shot.get("shotId"), "start": round(s.start, 3), "dur": round(s.dur, 3), "transOut": s.trans_out, "keyMoment": s.key_moment,
                   **({"motionClip": True} if (s.shot.get("motionClip") or {}).get("assetId") else {})} for s in tl.shots],
         "lines": [{"id": ln.id, "start": ln.start, "dur": ln.dur} for ln in tl.lines()],
     }
     (out_dir / "render.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
+    if not save_asset:
+        progress(100, f"Rendered {N} frames in {report['renderSec']} s")
+        return {"assetId": None, "video": str(video), **{k: report[k] for k in ("mode", "seconds", "renderSec", "loudness", "warnings", "frames", "motionStyle")}}
     aid = save_file_asset(db, cfg.storage_dir, project_id, video, kind="video", role=f"render-{mode}", mime="video/mp4", slot=f"render:{mode}",
                           meta={**{k: v for k, v in report.items() if k not in ("lines", "shots")}, "dir": rel_path(cfg.storage_dir, out_dir),
                                 "srt": rel_path(cfg.storage_dir, out_dir / "subtitles.gu.srt")})

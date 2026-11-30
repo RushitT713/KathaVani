@@ -8,12 +8,33 @@ const time = (d) => new Date(d).toLocaleString([], { day: 'numeric', month: 'sho
 const mb = (b) => (!b ? '' : b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`)
 const loudText = (l) => (l ? `${l.I.toFixed(1)} LUFS · ${l.TP.toFixed(1)} dBTP` : '—')
 
+const MOTION_STYLES = [
+  { id: 'classic', label: 'Classic', hint: 'Mouths and legs swap a/b frames; camera holds during dialogue.' },
+  { id: 'living_tableau', label: 'Living tableau', hint: 'One still pose per shot that breathes and sways; pop-up entrances; the camera moves per shot.' },
+]
+
+function MotionStyle({ value, busy, onChange }) {
+  return (
+    <div className="card">
+      <div className="row wrap">
+        <span className="label">Motion style</span>
+        {MOTION_STYLES.map((m) => (
+          <label key={m.id} className="radio" title={m.hint}>
+            <input type="radio" name="motionStyle" checked={value === m.id} disabled={busy} onChange={() => onChange(m.id)} /> {m.label}
+          </label>
+        ))}
+      </div>
+      <p className="muted small">{MOTION_STYLES.find((m) => m.id === value)?.hint} Changing it makes the existing renders out of date.</p>
+    </div>
+  )
+}
+
 function RenderCard({ title, r, job, busy, onRender, label }) {
   return (
     <div className="card fin-render">
       <div className="row wrap">
         <span className="label">{title}</span>
-        {r && <StatusChip status={r.current ? 'approved' : 'stale'}>{r.current ? 'current' : 'older than the storyboard'}</StatusChip>}
+        {r && <StatusChip status={r.current ? 'approved' : 'stale'}>{r.current ? 'current' : r.styleMismatch ? 'other motion style' : 'older than the storyboard'}</StatusChip>}
         <span className="header-spacer" />
         <button className="btn sm" disabled={busy} onClick={onRender}>{r ? `Render ${label} again` : `Render ${label}`}</button>
       </div>
@@ -51,13 +72,16 @@ export default function FinalStage({ project }) {
   const exportJob = d.jobs.find((j) => j.type === 'media.export')
   const busy = act.isPending || Boolean(renderJob)
   const g5 = project.gates?.g5?.approved
-  const final = d.renders.final
+  const style = d.motionStyle ?? 'classic'
+  const view = (r) => r && { ...r, styleMismatch: (r.motionStyle ?? 'classic') !== style }
+  const final = view(d.renders.final)
 
   return (
     <div className="fin-stage">
       {d.lastFailed && !d.jobs.length && <div className="note err small"><b>Last {d.lastFailed.type === 'media.export' ? 'export' : 'render'} failed:</b> {d.lastFailed.error?.message} {d.lastFailed.error?.hint}</div>}
+      <MotionStyle value={style} busy={busy} onChange={(motionStyle) => act.mutate({ path: '/render-settings', method: 'PATCH', body: { motionStyle } })} />
       <div className="fin-grid">
-        <RenderCard title="Preview · 1280×720" label="preview" r={d.renders.preview} job={renderJob?.mode === 'preview' ? renderJob : null} busy={busy}
+        <RenderCard title="Preview · 1280×720" label="preview" r={view(d.renders.preview)} job={renderJob?.mode === 'preview' ? renderJob : null} busy={busy}
           onRender={() => act.mutate({ path: '/render', body: { mode: 'preview' } })} />
         <RenderCard title="Final · 1920×1080" label="final" r={final} job={renderJob?.mode === 'final' ? renderJob : null} busy={busy}
           onRender={() => act.mutate({ path: '/render', body: { mode: 'final' } })} />
