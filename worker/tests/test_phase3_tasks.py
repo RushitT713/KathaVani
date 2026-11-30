@@ -45,6 +45,17 @@ def test_snap_moves_aligner_times_to_real_pauses():
     assert out["L4"]["start"] is None
 
 
+def test_a_word_between_two_lines_is_never_dropped():
+    # "…line one. <pause> word <long pause> line two": the aligner ends L1 before the word and starts L2 after it
+    x = np.concatenate([gap(0.2), tone(1.5), gap(0.35), tone(0.2), gap(0.6), tone(1.5), gap(0.2)])
+    lines = [{"lineId": "A", "words": 5, "start": 0.2, "end": 1.7}, {"lineId": "B", "words": 5, "start": 2.85, "end": 4.35}]
+    out = snap(x, lines)
+    # the boundary is the LONGEST pause between them (2.25–2.85): the word (2.05–2.25) stays with A
+    assert abs(out[0]["end"] - (2.25 + 0.08)) < 0.03 and abs(out[1]["start"] - (2.85 - 0.04)) < 0.03
+    checked, _ = align(x, lines)
+    assert "boundary" in checked[0]["flags"]  # moved 0.55 s: a human should listen
+
+
 def test_checks_use_the_speakers_own_pace():
     lines, info = align(take(), LINES)
     by = {r["lineId"]: r for r in lines}

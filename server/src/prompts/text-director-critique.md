@@ -9,8 +9,8 @@ List prioritised `notes` (high | medium | low), each with a `category`, `where` 
 - effects: only rain, sun, birds, leaves, stars, glow, flash, shake, ash; no impossible effects (no glow on someone absent, no rain indoors in heaven, ash only when someone is burned).
 - camera: push on the speaker or the one reacting; wide for establishing and group action; two-shot for a dialogue between two.
 - reverence: deities, sages and elders are shown with dignity (calm, blessing, seated or standing upright); never comic or undignified poses.
-- establishing: the opening scene and the ending scene show the place before or around the characters.
-- prompts: design prompts under 40 words with "nothing in his/her hands" and side profile facing right; set prompts say "no people, no animals"; beat prompts keep the background unchanged and figures large.
+- establishing: the opening scene and the ending scene show the place before or around the characters. The opening establishing view is automatic: every scene starts on its empty set and the figures pop up after it, so never add a beat without lines and never repeat a line to create an establishing shot. Do not ask for a separate establishing beat.
+- prompts: design prompts under 40 words with "nothing in his/her hands", NO objects (instruments, weapons, bundles) and side profile facing right; set prompts say "no people, no animals"; beat prompts keep the background unchanged and figures large.
 {{reverence}}
 
 Director plan (JSON):

@@ -95,9 +95,25 @@ export async function runDirector({ projectId }, ctx, deps = {}) {
     schema: DirectorPlanSchema,
     temperature: 0.4,
   }, { ctx, label: 'director revision' })
-  const plan = await pinVoices(projectId, revision.data)
+  let plan = await pinVoices(projectId, revision.data)
+  let model = revision.model
+  // The revision can break a hard rule the draft kept (seen 2026-11-30: a line repeated for an "establishing" beat).
+  // One repair pass with exactly the code-check errors as notes; what still fails is shown and blocks approval.
+  const after = directorChecks(plan, project.screenplay)
+  if (after.errors.length) {
+    await ctx.progress?.(85, `directing: repair (${after.errors.length} rule error(s))`)
+    await ctx.log?.(`revision broke ${after.errors.length} rule(s): ${after.errors.join(' | ')}; one repair pass`, 'warn')
+    const repair = await gen({
+      system: systemPrompt(),
+      prompt: renderPrompt('text-director-revise', { ...vars, notes: json(checkNotes({ errors: after.errors, warnings: [] }).map(({ source: _s, ...n }) => n)), plan: json(plan) }),
+      schema: DirectorPlanSchema,
+      temperature: 0.2,
+    }, { ctx, label: 'director repair' })
+    plan = await pinVoices(projectId, repair.data)
+    model = repair.model
+  }
   const fresh = await loadProject(projectId)
-  const out = await store(fresh, { plan, critique: { notes, model: critique.model, appliesTo: 'draft' }, model: revision.model, kind: 'generate' })
+  const out = await store(fresh, { plan, critique: { notes, model: critique.model, appliesTo: 'draft' }, model, kind: 'generate' })
   await ctx.log?.(`revision (${revision.model}): ${out.checks.errors.length} error(s), ${out.checks.warnings.length} warning(s); ${out.sync.slots} image slots (${out.sync.changed.length} changed)`)
   await ctx.progress?.(100, 'director plan ready')
   return { version: out.version, ...out.checks.stats, errors: out.checks.errors.length, warnings: out.checks.warnings.length, notes: notes.length }

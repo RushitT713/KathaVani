@@ -5,7 +5,8 @@ The Gemini text model listens to one speaker's take (all of its lines, a <long p
 nearest real pause (an RMS valley ≥ 120 ms, within ±0.6 s); a line the model could not place falls back to the
 silence split. Checks per line, against the SPEAKER's own pace (median seconds per word over its lines):
   short (< 0.5× expected) · long (> 1.6×) · repeated (model flag, or a long segment that splits at an inner pause
-  into two similar halves) · missing (model flag, no time, or < 0.25 s of speech).
+  into two similar halves) · missing (model flag, no time, or < 0.25 s of speech) — these get one TTS retry;
+  boundary (the cut moved > 0.4 s from the aligner's time: listen to both lines) — review only.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ SNAP_WINDOW = 0.6
 MIN_PAUSE_MS = 120
 PAD_START, PAD_END = 0.04, 0.08
 SHORT, LONG = 0.5, 1.6
+BOUNDARY_REVIEW = 0.4  # a cut moved this far from the aligner's time → "boundary" (listen; not a TTS retry)
+RETRY_FLAGS = ("short", "long", "repeated", "missing")
 MIN_SPEECH = 0.25
 
 
@@ -34,36 +37,45 @@ def _nearest(t: float, cands: list[float], window: float) -> float | None:
 
 
 def snap(x: np.ndarray, lines: list[dict], sr: int = SR, window: float = SNAP_WINDOW) -> list[dict]:
-    """lines: [{lineId, start, end, …}] (seconds or None) in order → the same with snapped start/end (seconds) and
-    `snapped` (which ends moved to a pause). Lines without times get None."""
+    """lines: [{lineId, start, end, …}] (seconds or None) in order → the same with snapped start/end (seconds),
+    `snapped` (which ends moved to a pause) and `boundaryShift` (how far the cut moved from the model's time).
+
+    Lines are separated by explicit <long pause> tags, so the boundary between two consecutive placed lines is ONE
+    inter-line pause: the longest pause overlapping [end_i − window, start_i+1 + window]. Line i ends where it starts,
+    line i+1 starts where it ends, so no sound between two lines is ever dropped (seen 2026-11-30: a nearest-pause snap
+    dropped a whole word). The first line starts at the speech start, the last ends at the speech end (when the model's
+    time is within the window). Lines without times get None."""
     ps, span = pauses(x, sr)
     total = len(x) / sr
     s0, s1 = span if span else (0.0, total)
-    ends = [b for _, b in ps] + [s0]  # a line starts where a pause (or the speech) ends
-    starts = [a for a, _ in ps] + [s1]  # and ends where the next pause (or the speech) starts
-    out = []
-    for ln in lines:
-        r = dict(ln)
-        if ln.get("start") is None or ln.get("end") is None or ln.get("missing"):
-            r.update(start=None, end=None, snapped=[])
-            out.append(r)
-            continue
-        a, b = float(ln["start"]), float(ln["end"])
-        sa, sb = _nearest(a, ends, window), _nearest(b, starts, window)
-        r["snapped"] = [k for k, v in (("start", sa), ("end", sb)) if v is not None]
-        a = sa if sa is not None else a
-        b = sb if sb is not None else b
-        r["start"], r["end"] = max(0.0, a - PAD_START), min(total, b + PAD_END)
-        out.append(r)
-    # never overlap: a line starts after the previous one ends (split the difference inside a shared pause)
-    prev = None
+    out = [dict(ln, snapped=[], boundaryShift=0.0) for ln in lines]
+    placed = [r for r in out if r.get("start") is not None and r.get("end") is not None and not r.get("missing")]
     for r in out:
-        if r["start"] is None:
+        if r not in placed:
+            r.update(start=None, end=None)
+    for r in placed:
+        r["start"], r["end"] = float(r["start"]), float(r["end"])
+    if placed:
+        if abs(placed[0]["start"] - s0) <= window or placed[0]["start"] < s0:
+            placed[0]["start"] = s0
+            placed[0]["snapped"].append("start")
+        if abs(placed[-1]["end"] - s1) <= window or placed[-1]["end"] > s1:
+            placed[-1]["end"] = s1
+            placed[-1]["snapped"].append("end")
+    for a, b in zip(placed, placed[1:]):
+        lo, hi = a["end"] - window, b["start"] + window
+        cands = [p for p in ps if p[1] > lo and p[0] < hi]
+        if not cands:
             continue
-        if prev is not None and r["start"] < prev["end"]:
-            mid = (r["start"] + prev["end"]) / 2
-            prev["end"], r["start"] = mid, mid
-        prev = r
+        p0, p1 = max(cands, key=lambda p: p[1] - p[0])
+        shift = max(abs(p0 - a["end"]), abs(p1 - b["start"]))
+        a["end"], b["start"] = p0, p1
+        a["snapped"].append("end")
+        b["snapped"].append("start")
+        a["boundaryShift"] = max(a["boundaryShift"], round(shift, 2))
+        b["boundaryShift"] = max(b["boundaryShift"], round(shift, 2))
+    for r in placed:
+        r["start"], r["end"] = max(0.0, r["start"] - PAD_START), min(total, r["end"] + PAD_END)
     return out
 
 
@@ -111,6 +123,8 @@ def check(x: np.ndarray, lines: list[dict], sr: int = SR) -> list[dict]:
                 flags.append("long")
             if ln.get("repeated") or (ratio > 1.4 and _halves(x, ln["start"], ln["end"], sr)):
                 flags.append("repeated")
+            if (ln.get("boundaryShift") or 0) > BOUNDARY_REVIEW:
+                flags.append("boundary")
         r.update(durationSec=dur, expectSec=exp, ratio=ratio, flags=flags)
         out.append(r)
     return out

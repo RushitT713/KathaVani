@@ -16,7 +16,7 @@ from bson import ObjectId
 
 from .. import queue
 from ..errors import TaskError
-from ..media.align import align
+from ..media.align import RETRY_FLAGS, align
 from ..media.audio import SR, decode, wav_bytes
 from ..store import abs_path, project_dir, rel_path
 from .audio import LINE_ID, post_take
@@ -47,7 +47,7 @@ def audio_align(payload: dict, ctx) -> dict:
         ctx.check_cancelled()
         checks = {"flags": c["flags"], "ratio": c["ratio"], "expectSec": c["expectSec"], "durationSec": c["durationSec"],
                   "cut": None if c["start"] is None else {"start": round(c["start"], 3), "end": round(c["end"], 3)},
-                  "snapped": c.get("snapped") or [], "method": info["method"], "aligner": payload.get("model"), "recheck": False}
+                  "snapped": c.get("snapped") or [], "boundaryShift": c.get("boundaryShift", 0.0), "method": info["method"], "aligner": payload.get("model"), "recheck": False}
         if c["start"] is None:
             # nothing to cut: keep the line without a take, flagged missing
             db["lineaudios"].update_one({"projectId": pid, "lineId": c["lineId"]},
@@ -76,7 +76,7 @@ def audio_align(payload: dict, ctx) -> dict:
         db["projects"].update_one({"_id": pid}, {"$pull": {"stale.lines": c["lineId"]}})
         post = post_take(db, cfg, ctx, pid, c["lineId"], seg_id, c["hash"])
         results.append({"lineId": c["lineId"], "flags": c["flags"], "durationSec": post.get("durationSec")})
-        if c["flags"]:
+        if any(f in RETRY_FLAGS for f in c["flags"]):
             flagged.append(c["lineId"])
         ctx.progress(15 + 80 * (i + 1) / len(checked), f"{c['lineId']}: {c['durationSec']} s{' · ' + ', '.join(c['flags']) if c['flags'] else ''}")
     retries = [str(queue.enqueue(ctx.jobs, type="voice.retry", runner="node", project_id=pid, max_attempts=1,
