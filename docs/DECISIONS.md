@@ -430,3 +430,9 @@ Tallest cast member of a location = 32 % of frame height at wide (`WIDE_FRAC`); 
 - **Ambience added:** a tree prop sways ±0.5° (6.5 s) about its root; 4 small falling leaves under a tree prop or the painted tree's canopy (densest painted columns, 15–50 % of the height). Clouds, birds, deer, fish and river shimmer are the classic ones.
 - **Classic unchanged, verified:** 322 classic frames of Video #1 (all 30 shots sampled, s3–s5 dense) hashed before and after the change: identical (`36d7969a…`).
 - **Test excerpt:** `scripts/render_tableau_test.py` renders shots to `renders/` only (no Asset, no project write; `renders/` is gitignored). `renders/test_living_tableau.mp4` = title card + Video #1 s3–s5 (Video #2 has 0/15 lines voiced, so it cannot render yet). No new dependencies.
+
+## 2026-11-30 — Phase 1 result: automatic scene pairs work (FLUX.2-klein-base-4B + kthwarli)
+- **Method A** (empty set + character reference images → full scene; figures cut out by difference against the SAME set) gives clean figures in our designs.
+- **Method B** (remove the figures from a full image) changes only ~5 % of the background, which is as good as ChatGPT.
+- **Image flow v2:** character designs → empty sets → per beat, method A → cut-outs. An external upload of a full image → method B makes the empty.
+- Notebook: `notebooks/kathavani_phase1_scene_pairs.ipynb`. Phase 2 (storybook renderer, `docs/ROADMAP-v2.md`) starts on `feature/storybook`; the reference scripts of `bhasmasur_v3.mp4` are kept in `reference/bhasmasur/` (read-only, ported into `worker/kv_worker/render/storybook/`).
