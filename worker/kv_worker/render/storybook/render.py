@@ -91,6 +91,9 @@ def prepare(plan: dict, roots: dict, *, ffmpeg: str, assets_dir: Path, work: Pat
             a, b = resolve(t["from"], times[si]), resolve(t["to"], times[si])
             titles.append({**t, "start": offs[si] + a, "end": offs[si] + b})
     (work / "subs.ass").write_text(subtitles.ass_doc(subtitles.events(items), titles), encoding="utf-8")
+    from ..subs import srt_time
+    srt = [f"{i}\n{srt_time(it['start'])} --> {srt_time(it['end'] + 0.15)}\n" + "\n".join(it["lines"]) + "\n\n" for i, it in enumerate(items, 1)]
+    (work / "subtitles.gu.srt").write_text("".join(srt), encoding="utf-8")
     specs = [SceneSpec(plan=plan, index=si, times=times[si], roots=roots, cuts=cuts, out=out_size,
                        sky_dir=str(Path(assets_dir) / "sky"), subs=scene_subs[si]) for si in range(len(plan["scenes"]))]
     # audio cues (global seconds)
@@ -264,3 +267,32 @@ def render_plan(plan: dict, roots: dict, out: Path, *, ffmpeg: str = "ffmpeg", a
     (work / "render.json").write_text(json.dumps(report, ensure_ascii=False, indent=1), encoding="utf-8")
     progress(100, f"Rendered {total_frames} frames in {report['renderSec']} s")
     return report
+
+
+SIZES = {"preview": (1280, 720), "final": (1920, 1080)}
+
+
+def render_project(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, msg=None: None, check=lambda: None,
+                   log=lambda m, lvl="info": None) -> dict:
+    """media.render for a project in the storybook motion style: its imported plan → render-<mode> Asset."""
+    from datetime import datetime, timezone
+
+    from ...store import project_dir, rel_path, save_file_asset
+    from ...tasks.storybook import load_project_plan, work_dir
+
+    plan, roots = load_project_plan(db, cfg.storage_dir, project_id)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
+    out_dir = project_dir(cfg.storage_dir, project_id, "render", f"{mode}-{stamp}")
+    work = work_dir(cfg.storage_dir, project_id)
+    video = out_dir / "video.mp4"
+    rep = render_plan(plan, roots, video, ffmpeg=cfg.ffmpeg, assets_dir=cfg.assets_dir, size=SIZES.get(mode, SIZES["preview"]),
+                      work=work, progress=progress, check=check, log=lambda m: log(m))
+    shutil.copyfile(work / "subtitles.gu.srt", out_dir / "subtitles.gu.srt")
+    (out_dir / "render.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+    chapters = [{"beatId": s["id"], "at": s["start"], "shotId": None} for s in rep["scenes"]]
+    meta = {**{k: v for k, v in rep.items() if k != "scenes"}, "mode": mode, "motionStyle": "storybook", "chapters": chapters,
+            "loudness": {"delivered": rep["loudness"]}, "dir": rel_path(cfg.storage_dir, out_dir),
+            "srt": rel_path(cfg.storage_dir, out_dir / "subtitles.gu.srt")}
+    aid = save_file_asset(db, cfg.storage_dir, project_id, video, kind="video", role=f"render-{mode}", mime="video/mp4", slot=f"render:{mode}", meta=meta)
+    return {"assetId": str(aid), "video": rel_path(cfg.storage_dir, video), "mode": mode, "seconds": rep["seconds"], "renderSec": rep["renderSec"],
+            "loudness": rep["loudness"], "warnings": rep["warnings"], "frames": rep["frames"], "motionStyle": "storybook"}

@@ -3,7 +3,8 @@
 Frames are composed in Python (scene.ShotRenderer) and piped as rawvideo rgb24 into FFmpeg, which burns the ASS
 subtitles (libass) and muxes the mastered mix. Sequence: title card (3 s) → shots → end card (3 s).
 Transitions: cut; dissolve 12 f; dip to black 8 f out + 8 f in; mood wall crossfade 0.5 s across a cut at one location.
-Motion style (project.motionStyle): "classic" (scene.ShotRenderer, the default) or "living_tableau" (tableau.py).
+Motion style (project.motionStyle): "classic" (scene.ShotRenderer, the default), "living_tableau" (tableau.py) or
+"storybook" (storybook/: the imported scene plan, not the storyboard; docs/STORYBOOK.md).
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ from .timeline import DIP_FRAMES, DISSOLVE_FRAMES, load_timeline
 SIZES = {"preview": (1280, 720), "final": (1920, 1080)}
 CRF, PRESET = "18", "veryfast"
 RENDERER_VERSION = 4
-MOTION_STYLES = ("classic", "living_tableau")
+MOTION_STYLES = ("classic", "living_tableau", "storybook")
 MOOD_XFADE = 0.5
 
 
@@ -202,6 +203,9 @@ def render(db, cfg, project_id, mode: str = "preview", *, progress=lambda pct, m
         motion_style = (db["projects"].find_one({"_id": ObjectId(str(project_id))}, {"motionStyle": 1}) or {}).get("motionStyle") or "classic"
     if motion_style not in MOTION_STYLES:
         raise ValueError(f"Unknown motion style {motion_style}.")
+    if motion_style == "storybook":
+        from .storybook.render import render_project
+        return render_project(db, cfg, project_id, mode, progress=progress, check=check, log=log)
     tl_opts = {k: v for k, v in (("title_sec", title_sec), ("end_sec", end_sec)) if v is not None}
     tl = load_timeline(db, project_id, shot_ids=shot_ids, **tl_opts)
     if not tl.shots:
