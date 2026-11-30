@@ -30,11 +30,29 @@ from kv_worker.render.storybook.plan import locate  # noqa: E402
 FIX = WORKER / "fixtures" / "bhasmasur"
 
 
+def derive(bg: Path, work: Path) -> Path:
+    """Images the hand-made set never had, composed from its own figures on the empty set (no new painting):
+    s9_shiva_mohini.png = the forest set + Shiva from s9_full (left) + Mohini, hand on head, from s8_handhead (right):
+    the L19 beat BEFORE Mohini turns into Vishnu (s9_full is the image after the transform)."""
+    out = work / "derived"
+    out.mkdir(parents=True, exist_ok=True)
+    dst = out / "s9_shiva_mohini.png"
+    if not dst.is_file():
+        empty = bg / "s7_empty.png"
+        canvas = Image.open(empty).convert("RGBA")
+        for full, k in (("s9_full.png", 0), ("s8_handhead.png", 1)):
+            lay = cut_cached(bg / full, empty, work / "cuts")[k]
+            with Image.open(lay["file"]) as fig:
+                canvas.alpha_composite(fig.convert("RGBA"), (int(lay["x"]), int(lay["y"])))
+        canvas.convert("RGB").save(dst)
+    return out
+
+
 def build(bg: Path, audio: Path, work: Path) -> tuple[dict, dict]:
     director = json.loads((FIX / "director.json").read_text(encoding="utf-8"))
     sp = json.loads((FIX / "screenplay.json").read_text(encoding="utf-8"))
     images = json.loads((FIX / "images.json").read_text(encoding="utf-8"))
-    roots = {"images": str(bg), "voices": str(audio), "": str(FIX)}
+    roots = {"images": str(bg), "voices": str(audio), "work": str(derive(bg, work)), "": str(FIX)}
     lines = []
     for b in sp["beats"]:
         for ln in b["lines"]:

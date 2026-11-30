@@ -4,7 +4,7 @@
 import { Character } from '../models/Character.js'
 import { Project } from '../models/Project.js'
 import { getSettings } from '../models/Settings.js'
-import { generateText } from '../providers/gemini.js'
+import { generateTextPatient } from '../providers/gemini.js'
 import { renderPrompt } from '../lib/template.js'
 import { reverenceFor } from '../lib/reverence.js'
 import { allLines } from '../lib/textMetrics.js'
@@ -52,10 +52,10 @@ async function pinVoices(projectId, plan) {
   return plan
 }
 
-async function store(project, { plan, critique, model, note = null, kind }) {
+async function store(project, { plan, critique, model, models = null, note = null, kind }) {
   const checks = directorChecks(plan, project.screenplay)
   const version = (project.director?.version ?? 0) + 1
-  const director = { format: DIRECTOR_FORMAT, version, plan, checks, critique: critique ?? project.director?.critique ?? null, model, at: new Date(), approved: false, approvedAt: null, note, kind }
+  const director = { format: DIRECTOR_FORMAT, version, plan, checks, critique: critique ?? project.director?.critique ?? null, model, models, at: new Date(), approved: false, approvedAt: null, note, kind }
   await Project.updateOne({ _id: project._id }, { $set: { director, ...provenance(`director_${kind}`, model) } })
   await useStorybookFlow(project._id)
   const sync = await syncPlanSlots(project._id, plan)
@@ -64,10 +64,12 @@ async function store(project, { plan, critique, model, note = null, kind }) {
 
 /**
  * director.generate job: draft → code checks + AI critique → one revision.
- * @param {object} deps test seam: { gen(opts, extra) } replaces generateText
+ * Every pass uses the patient chain (strong models retried for ~10 min before flash-lite); `models` records which
+ * model answered each pass (shown in the dashboard).
+ * @param {object} deps test seam: { gen(opts, extra) } replaces generateTextPatient
  */
 export async function runDirector({ projectId }, ctx, deps = {}) {
-  const gen = deps.gen ?? generateText
+  const gen = deps.gen ?? generateTextPatient
   const project = await loadProject(projectId)
   requireG2(project)
   const vars = await promptVars(project)
@@ -97,6 +99,7 @@ export async function runDirector({ projectId }, ctx, deps = {}) {
   }, { ctx, label: 'director revision' })
   let plan = await pinVoices(projectId, revision.data)
   let model = revision.model
+  const models = { draft: draft.model, critique: critique.model, revision: revision.model }
   // The revision can break a hard rule the draft kept (seen 2026-11-30: a line repeated for an "establishing" beat).
   // One repair pass with exactly the code-check errors as notes; what still fails is shown and blocks approval.
   const after = directorChecks(plan, project.screenplay)
@@ -111,9 +114,10 @@ export async function runDirector({ projectId }, ctx, deps = {}) {
     }, { ctx, label: 'director repair' })
     plan = await pinVoices(projectId, repair.data)
     model = repair.model
+    models.repair = repair.model
   }
   const fresh = await loadProject(projectId)
-  const out = await store(fresh, { plan, critique: { notes, model: critique.model, appliesTo: 'draft' }, model, kind: 'generate' })
+  const out = await store(fresh, { plan, critique: { notes, model: critique.model, appliesTo: 'draft' }, model, models, kind: 'generate' })
   await ctx.log?.(`revision (${revision.model}): ${out.checks.errors.length} error(s), ${out.checks.warnings.length} warning(s); ${out.sync.slots} image slots (${out.sync.changed.length} changed)`)
   await ctx.progress?.(100, 'director plan ready')
   return { version: out.version, ...out.checks.stats, errors: out.checks.errors.length, warnings: out.checks.warnings.length, notes: notes.length }
@@ -121,7 +125,7 @@ export async function runDirector({ projectId }, ctx, deps = {}) {
 
 /** director.revise job: one revision of the current plan following the user's note. */
 export async function runDirectorRevise({ projectId, note }, ctx, deps = {}) {
-  const gen = deps.gen ?? generateText
+  const gen = deps.gen ?? generateTextPatient
   const project = await loadProject(projectId)
   requireG2(project)
   if (!project.director?.plan) throw stepError('no_director', 'There is no director plan yet.', 'Generate it first.')
@@ -135,7 +139,7 @@ export async function runDirectorRevise({ projectId, note }, ctx, deps = {}) {
     temperature: 0.4,
   }, { ctx, label: 'director note' })
   const plan = await pinVoices(projectId, out.data)
-  const r = await store(project, { plan, model: out.model, note: String(note).trim(), kind: 'note' })
+  const r = await store(project, { plan, model: out.model, models: { note: out.model }, note: String(note).trim(), kind: 'note' })
   await ctx.progress?.(100, 'director plan revised')
   return { version: r.version, errors: r.checks.errors.length, warnings: r.checks.warnings.length, changedSlots: r.sync.changed }
 }

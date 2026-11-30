@@ -19,6 +19,37 @@ export function parseCamera(c) {
   return m ? { kind: 'push', target: m[1] } : null
 }
 
+// Gujarati case endings after a name: the subject (bare, ergative -ે/-એ, honorific -જી) or the object (-ને, -થી)
+// means the character acts or is acted on in the line; a genitive (-ની/-નો/-ના/-નું, "Shiva's help") does not.
+const SUBJECT_ENDINGS = new Set(['', 'ે', 'એ', 'જી', 'જીએ'])
+const OBJECT_ENDINGS = new Set(['ને', 'થી', 'જીને', 'જીથી'])
+const TOKEN_SPLIT = /[\s,.;:!?…—\-–"'“”‘’()]+/u
+/** The name stem matched in the text: the longest word of the Gujarati name (skips honorifics like "માતા"). */
+const nameStem = (nameGu) => String(nameGu ?? '').trim().split(/\s+/).sort((a, b) => b.length - a.length)[0] ?? ''
+
+/** Characters a line names as acting (subject) or acted on (object): Map id → 'subject' | 'object'. */
+export function namedInLine(text, characters) {
+  const out = new Map()
+  const tokens = String(text ?? '').split(TOKEN_SPLIT).filter(Boolean)
+  for (const c of characters) {
+    const stem = nameStem(c.name_gu)
+    if (stem.length < 2) continue
+    for (const t of tokens) {
+      if (!t.startsWith(stem)) continue
+      const end = t.slice(stem.length)
+      if (SUBJECT_ENDINGS.has(end)) out.set(c.id, 'subject')
+      else if (OBJECT_ENDINGS.has(end) && !out.has(c.id)) out.set(c.id, 'object')
+    }
+  }
+  return out
+}
+
+/** A transform time: "<lineId>", optionally ".end" or "@0.5", then optional +/- seconds. → line id or null. */
+export function transformLine(at) {
+  const m = /^([A-Za-z0-9_]+)(\.end|@0?\.\d+|@1(\.0+)?)?([+-]\d+(\.\d+)?)?$/.exec(String(at ?? '').trim())
+  return m ? m[1] : null
+}
+
 /**
  * @param {object} plan  DirectorPlanSchema data
  * @param {object} screenplay  stored screenplay {speakers, beats[{lines}]}
@@ -69,6 +100,7 @@ export function directorChecks(plan, screenplay) {
       beatIds.add(b.id)
       covered.push(...b.lines)
       const present = new Set(b.characters.map((c) => c.id))
+      const withTo = new Set([...present, ...(b.transform?.to ? [b.transform.to] : [])]) // effects / camera may follow the transform
       if (b.characters.length > MAX_PER_BEAT) errors.push(`${where}: ${b.characters.length} characters (max ${MAX_PER_BEAT}).`)
       if (present.size !== b.characters.length) errors.push(`${where}: a character appears twice.`)
       const positions = b.characters.map((c) => c.position)
@@ -87,15 +119,48 @@ export function directorChecks(plan, screenplay) {
         if (!EFFECTS.includes(e.type)) errors.push(`${where}: unknown effect "${e.type}".`)
         if (TARGETED_EFFECTS.includes(e.type)) {
           if (!e.target) errors.push(`${where}: ${e.type} needs a target character.`)
-          else if (!present.has(e.target)) errors.push(`${where}: ${e.type} targets "${e.target}", who is not in this beat.`)
+          else if (!withTo.has(e.target)) errors.push(`${where}: ${e.type} targets "${e.target}", who is not in this beat.`)
         }
       }
       const cam = parseCamera(b.camera)
       if (!cam) errors.push(`${where}: camera "${b.camera}" must be wide, two-shot or push:<character>.`)
-      else if (cam.kind === 'push' && !present.has(cam.target)) errors.push(`${where}: camera pushes on "${cam.target}", who is not in this beat.`)
+      else if (cam.kind === 'push' && !withTo.has(cam.target)) errors.push(`${where}: camera pushes on "${cam.target}", who is not in this beat.`)
       else if (cam.kind === 'two-shot' && present.size < 2) warnings.push(`${where}: two-shot with ${present.size} character(s).`)
       if (!b.image_prompt?.trim() && b.characters.length) errors.push(`${where}: image prompt is empty.`)
+      // granularity (review 2026-12-01): a new beat at every speaker change and every emotion change
+      const known = b.lines.map((l) => byLine.get(l)).filter(Boolean)
+      for (let i = 1; i < known.length; i++) {
+        const [p, q] = [known[i - 1], known[i]]
+        if (p.speakerId !== q.speakerId) errors.push(`${where}: the speaker changes inside the beat (${p.id} ${p.speakerId} → ${q.id} ${q.speakerId}); start a new beat at ${q.id}.`)
+        else if ((p.emotion || 'neutral') !== (q.emotion || 'neutral')) errors.push(`${where}: the emotion changes inside the beat (${p.id} ${p.emotion || 'neutral'} → ${q.id} ${q.emotion}); start a new beat at ${q.id} with the new pose.`)
+      }
+      // transform: one character turns into another at the same place
+      const t = b.transform
+      if (t) {
+        if (!present.has(t.from)) errors.push(`${where}: transform from "${t.from}", who is not in this beat.`)
+        if (!charIds.has(t.to)) errors.push(`${where}: transform to unknown character "${t.to}".`)
+        else if (present.has(t.to)) errors.push(`${where}: transform to "${t.to}", who is already in this beat.`)
+        const tl = transformLine(t.at)
+        if (!tl) errors.push(`${where}: transform time "${t.at}" must be a line id, optionally with .end or @0.5 and +/- seconds (e.g. "${b.lines[b.lines.length - 1]}.end-1.2").`)
+        else if (!b.lines.includes(tl)) errors.push(`${where}: transform time "${t.at}" is not on a line of this beat.`)
+      }
+      // who is seen: the beat's characters plus the one a transform brings in
+      const seen = new Set([...present, ...(t && charIds.has(t.to) ? [t.to] : [])])
+      const offscreen = new Set(b.offscreen ?? [])
+      for (const o of offscreen) if (!charIds.has(o)) errors.push(`${where}: offscreen lists unknown character "${o}".`)
+      for (const ln of known) {
+        for (const [cid, role] of namedInLine(ln.text, plan.characters)) {
+          if (seen.has(cid) || offscreen.has(cid)) continue
+          const narr = (speakerChar.get(ln.speakerId) ?? ln.speakerId) === 'narrator'
+          const msg = `${where}: ${ln.id} names ${cid} as ${role === 'subject' ? 'acting' : 'acted on'}, but ${cid} is not on screen (add them to the beat, or list them in offscreen if they are only remembered or talked about).`
+          if (narr) errors.push(msg)
+          else if (role === 'subject') warnings.push(msg)
+        }
+      }
     }
+    // a scene with 3+ lines needs at least 2 beats
+    const nLines = s.beats.reduce((n, b) => n + b.lines.length, 0)
+    if (nLines >= 3 && s.beats.length < 2) errors.push(`scene "${s.id}": ${nLines} lines in one beat; a scene with 3 or more lines needs at least 2 beats.`)
   }
   for (const l of locIds) if (!usedLocs.has(l)) warnings.push(`location "${l}" is never used.`)
   // coverage: every line exactly once, in screenplay order

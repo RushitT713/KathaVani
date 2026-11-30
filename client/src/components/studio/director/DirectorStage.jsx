@@ -28,7 +28,7 @@ function DirectorPanel({ project, view, act }) {
     <section className="card director-panel" aria-label="Director plan">
       <div className="row">
         <h2 className="h-sm">Director plan</h2>
-        {d && <span className="small muted mono">v{d.version} · {d.model} · {new Date(d.at).toLocaleString('en-IN')}</span>}
+        {d && <span className="small muted mono">v{d.version} · {new Date(d.at).toLocaleString('en-IN')}</span>}
         <span className="header-spacer" />
         {d?.approved ? <StatusChip status="approved">Approved</StatusChip> : d ? <StatusChip status="running">To review</StatusChip> : null}
       </div>
@@ -45,6 +45,7 @@ function DirectorPanel({ project, view, act }) {
           </>
         )}
       </div>
+      {d && <ModelLine d={d} />}
       <JobLine job={genJob} />
       <JobLine job={revJob} />
       {d?.checks && (d.checks.errors.length > 0 || d.checks.warnings.length > 0) && (
@@ -68,13 +69,15 @@ function DirectorPanel({ project, view, act }) {
           <ol className="director-scenes">
             {plan.scenes.map((s) => (
               <li key={s.id}>
-                <b>{s.title_en || s.id}</b> <span className="muted small">— {locs[s.location] ?? s.location}</span>
+                <b>{s.title_en || s.id}</b> <span className="muted small">— {locs[s.location] ?? s.location}{s.enter === 'none' ? ' · characters already there' : ''}</span>
                 <ul className="plain director-beats">
                   {s.beats.map((b) => (
                     <li key={b.id}>
                       <span className="mono small">{b.id}</span>{' '}
                       <span className="small">{b.lines.map((l) => <span key={l} className="gu-inline" title={lineText[l]?.text}>{l} </span>)}</span>
                       <span className="small"> · {b.characters.map((c) => `${names[c.id] ?? c.id} ${c.position}: ${c.pose}`).join('; ') || 'nobody'}</span>
+                      {b.transform && <span className="small"> · <b>{names[b.transform.from] ?? b.transform.from} → {names[b.transform.to] ?? b.transform.to}</b> at {b.transform.at}</span>}
+                      {b.offscreen?.length > 0 && <span className="small muted"> · offscreen: {b.offscreen.map((o) => names[o] ?? o).join(', ')}</span>}
                       <span className="small muted"> · camera {b.camera}{b.effects.length ? ` · ${b.effects.map((e) => e.type + (e.target ? `→${e.target}` : '')).join(', ')}` : ''}</span>
                     </li>
                   ))}
@@ -86,6 +89,23 @@ function DirectorPanel({ project, view, act }) {
       )}
       <ErrorNote error={act.error} />
     </section>
+  )
+}
+
+const PASSES = ['draft', 'critique', 'revision', 'repair', 'note']
+const FALLBACK_MODEL = /flash-lite/
+
+/** Which model answered each pass; a flash-lite pass is marked (the strong models were busy for ~10 min). */
+function ModelLine({ d }) {
+  const models = d.models ?? (d.model ? { plan: d.model } : {})
+  const keys = [...PASSES.filter((k) => models[k]), ...Object.keys(models).filter((k) => !PASSES.includes(k))]
+  if (!keys.length) return null
+  return (
+    <p className="small muted mono" aria-label="Models">
+      {keys.map((k, i) => (
+        <span key={k}>{i ? ' · ' : ''}{k}: <span className={FALLBACK_MODEL.test(models[k]) ? 'warn-text' : undefined} title={FALLBACK_MODEL.test(models[k]) ? 'Fallback model: the stronger models were busy' : undefined}>{models[k]}</span></span>
+      ))}
+    </p>
   )
 }
 

@@ -23,8 +23,19 @@ export function planSlots(plan) {
       out.push({
         key: `beat:${b.id}`, kind: 'beat', ref: b.id, label: `${s.id} · ${b.id} (${b.lines.join(', ')})`,
         prompt: `Image 1 is the exact background. Paint into it, in the same style and LARGE (each figure about half the image height): ${figures}. Clear red gaps between the figures. Keep the background exactly unchanged. ${b.image_prompt.trim().replace(/\.?$/, '.')}`,
-        refs: [`set:${s.location}`, ...b.characters.map((c) => `design:${c.id}`)], location: s.location, ...SCENE_SIZE,
+        refs: [`set:${s.location}`, ...b.characters.map((c) => `design:${c.id}`)], location: s.location, figures: b.characters.length, ...SCENE_SIZE,
       })
+      // a transform (one character turns into another): the AFTER image is an edit of the beat image (same set, the
+      // others unchanged), so the compiler cuts the new figure at the same place
+      const t = b.transform
+      if (t) {
+        const from = b.characters.find((c) => c.id === t.from)
+        out.push({
+          key: `beat:${b.id}_to`, kind: 'beat', ref: `${b.id}_to`, label: `${s.id} · ${b.id} → ${name.get(t.to) ?? t.to} (transform)`,
+          prompt: `Image 1 is the exact picture. Replace ${name.get(t.from) ?? t.from}${from ? ` (at the ${from.position})` : ''} with ${name.get(t.to) ?? t.to} (image 2) in exactly the same place and size, facing ${from?.facing ?? 'right'}. Keep everything else, the other figures and the background exactly unchanged.`,
+          refs: [`beat:${b.id}`, `design:${t.to}`], location: s.location, figures: b.characters.length, ...SCENE_SIZE,
+        })
+      }
     }
   }
   return out
@@ -42,7 +53,7 @@ export async function syncPlanSlots(projectId, plan) {
       continue
     }
     const differs = doc.prompt !== s.prompt || doc.refs.join('|') !== s.refs.join('|')
-    const set = { label: s.label, prompt: s.prompt, refs: s.refs, location: s.location, width: s.width, height: s.height, orphan: false }
+    const set = { label: s.label, prompt: s.prompt, refs: s.refs, location: s.location, figures: s.figures ?? null, width: s.width, height: s.height, orphan: false }
     if (differs && doc.image?.assetId) Object.assign(set, { 'image.stale': true, 'image.approved': false })
     if (differs) changed.push(s.key)
     await PlanImage.updateOne({ _id: doc._id }, { $set: set })
@@ -53,9 +64,9 @@ export async function syncPlanSlots(projectId, plan) {
   return { slots: want.length, changed, orphans }
 }
 
-/** A design or set changed: every beat that uses it gets stale (its image was painted from the old reference). */
+/** A design, set or beat changed: every beat image painted from it gets stale (a transform image is painted from its beat). */
 export async function markPlanDependantsStale(projectId, parsed) {
-  if (parsed.kind === 'beat') return []
+  // a beat's dependants: its transform image (an edit of it)
   const beats = await PlanImage.find({ projectId, kind: 'beat', refs: parsed.key, 'image.assetId': { $ne: null } }, { key: 1 }).lean()
   if (beats.length) {
     await PlanImage.updateMany({ _id: { $in: beats.map((b) => b._id) } }, { $set: { 'image.stale': true, 'image.approved': false, ...(parsed.kind === 'set' ? { layers: null } : {}) } })

@@ -5,6 +5,9 @@ Code checks already found these problems (fix them all; they are facts): {{check
 List prioritised `notes` (high | medium | low), each with a `category`, `where` (scene / beat / character id, or ""), the `issue` and a concrete `suggestion`. Check specifically:
 - logic: does what we SEE follow the story line by line (who is present, where they are, what they do)? Does anyone appear before the story brings them, or stay after they leave or die?
 - coverage: every screenplay line covered exactly once, in order, in a beat whose characters fit the line.
+- granularity: a new beat at every speaker change and every emotion/pose change; a scene with 3+ lines has 2+ beats; too few beats means nobody moves.
+- presence: read every line; anyone it shows acting or being acted on ("X embraced Y": X and Y) must be in that beat; flag every absent one. `offscreen` is only for someone remembered or talked about.
+- transformations: a character turning into another inside a line is a `transform` {from, to, at}, not two characters side by side.
 - poses: a pose changes only where the story needs a new action or emotion; no needless changes; poses are physically clear and drawable as one flat figure.
 - effects: only rain, sun, birds, leaves, stars, glow, flash, shake, ash; no impossible effects (no glow on someone absent, no rain indoors in heaven, ash only when someone is burned).
 - camera: push on the speaker or the one reacting; wide for establishing and group action; two-shot for a dialogue between two.

@@ -12,6 +12,7 @@ export const KINDS = ['human', 'deity', 'animal', 'other']
 // The storybook effect vocabulary (docs/STORYBOOK.md § Effects) the director may use.
 export const EFFECTS = ['rain', 'sun', 'birds', 'leaves', 'stars', 'glow', 'flash', 'shake', 'ash']
 export const TARGETED_EFFECTS = ['glow', 'flash', 'ash']
+export const SCENE_ENTERS = ['popup', 'none']
 
 const str = z.string()
 const id = str.describe('lowercase ascii id: letters, digits, _ (e.g. shiva, kailash, s1, s1b2)')
@@ -38,6 +39,7 @@ export const DirectorPlanSchema = z.object({
     id,
     location: str.describe('a location id'),
     title_en: str,
+    enter: z.enum(SCENE_ENTERS).optional().describe('"popup": the figures of the first beat pop up; "none": they are already there (default for a scene that returns to an earlier location, else popup)'),
     beats: z.array(z.object({
       id: id.describe('unique across the plan, e.g. s1b1'),
       lines: z.array(str).min(1).describe('screenplay line ids covered by this beat, in order'),
@@ -50,6 +52,12 @@ export const DirectorPlanSchema = z.object({
       image_prompt: str.describe('method A prompt: the figures in their poses, large (~45-50% of image height), clear red gaps, background unchanged'),
       effects: z.array(z.object({ type: z.enum(EFFECTS), target: str.describe('a character id for glow/flash/ash, else ""') })),
       camera: str.describe('wide | two-shot | push:<character id>'),
+      offscreen: z.array(str).optional().describe('characters the narration names in this beat but who are deliberately NOT on screen (only remembered, forgotten, talked about); never someone who acts or is acted on'),
+      transform: z.object({
+        from: str.describe('a character in this beat'),
+        to: str.describe('the character it becomes, at the same place (a flash, then a crossfade)'),
+        at: str.describe('when: a line id of this beat, optionally ".end" or "@0.5" (fraction of the line) and +/- seconds, e.g. "L13.end-1.2"'),
+      }).optional().describe('only when one character turns into another inside this beat (e.g. a god taking another form)'),
     })).min(1),
   })).min(1),
 })

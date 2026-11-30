@@ -51,7 +51,7 @@ def plan_cutout(payload: dict, ctx) -> dict:
     ctx.progress(20, f"{payload['slot']}: cutting the figures out against {st['key']}")
     layers = layer_assets(db, storage, pid, full, empty, full_asset_id=beat["image"]["assetId"], empty_asset_id=st["image"]["assetId"])
     layers = [{**l, "index": i} for i, l in enumerate(layers)]
-    want = len((beat.get("refs") or [])) - 1  # set + one design per character
+    want = beat.get("figures") or len((beat.get("refs") or [])) - 1  # characters in the beat (old slots: set + one design each)
     proc = {"method": "cutout.diff", "setAssetId": str(st["image"]["assetId"]), "figures": len(layers), "characters": want, "at": _utc()}
     if len(layers) < want:
         proc["warning"] = f"{len(layers)} figure(s) found for {want} character(s): check the beat image (figures touching each other?)"

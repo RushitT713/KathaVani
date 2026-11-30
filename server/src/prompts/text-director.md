@@ -10,6 +10,10 @@ Rules:
    - `image_prompt`: the method-A prompt to paint this beat into its set: who does what where, "figures large, about half the image height, clear red gaps between figures, keep the background unchanged". English, under 50 words.
    - `effects`: only from this vocabulary: rain, sun, birds, leaves, stars, glow, flash, shake, ash. glow / flash / ash need a `target` (a character in the beat); others use target "". Use them sparingly and only where the story shows them (ash only when someone burns to ash).
    - `camera`: wide (establishing, group action), two-shot (two characters talking), or push:<character id> (that character speaks or reacts).
+   - New beat at EVERY speaker change and EVERY change of emotion or pose: a beat's lines all have the same speaker and the same emotion. A scene with 3 or more lines has at least 2 beats.
+   - Anyone the lines name as acting or acted on (e.g. "Yudhishthira embraced Bhima": both) must be in that beat. Someone only remembered, forgotten or talked about goes in the beat's `offscreen` list instead.
+   - `transform` (optional): when one character turns into another inside the beat (a god taking another form), {from, to, at}: `from` is in the beat, `to` is not, `at` is a line of the beat (e.g. "L13.end-1.2" or "L19+0.6"); the renderer flashes and crossfades `from` into `to` at the same place. Use it instead of a new beat for a transformation.
+   - Scene `enter` (optional): "none" when the characters are already there as the scene opens (the default for a scene that returns to an earlier location), "popup" when they pop up (the default otherwise).
 5. `opening_title_gu`: the story title (short). `moral_gu`: the closing line of the story in Gujarati if it states the lesson, else "".
 {{reverence}}
 

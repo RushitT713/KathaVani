@@ -21,7 +21,7 @@ import { LineAudio } from '../src/models/LineAudio.js'
 import { PlanImage } from '../src/models/PlanImage.js'
 import { Usage, utcDay } from '../src/models/Usage.js'
 import { DirectorPlanSchema, DirectorCritiqueSchema } from '../src/lib/schemas/director.js'
-import { directorChecks, parseCamera } from '../src/lib/directorChecks.js'
+import { directorChecks, namedInLine, parseCamera } from '../src/lib/directorChecks.js'
 import { parseSlot } from '../src/lib/slots.js'
 import { RESULTS_FORMAT } from '../src/lib/imageExchange.js'
 import { pcmToWav, ttsTurns } from '../src/providers/gemini.js'
@@ -72,11 +72,90 @@ test('code checks: coverage, order, beat size, positions, effects, camera, voice
   assert.equal(parseCamera('push:'), null)
 })
 
+test('code checks (review 2026-12-01): a beat per speaker / emotion change, 2+ beats for 3+ lines, named characters on screen, transforms', () => {
+  const errs = (mutate, sp = SCREENPLAY) => {
+    const d = clone(DIRECTOR)
+    mutate(d)
+    return directorChecks(d, sp).errors.join(' | ')
+  }
+  // L06 asura + L07 narrator in one beat
+  assert.match(errs((d) => { const t = d.scenes[1].beats; t[4].lines = ['L06', 'L07']; t.splice(5, 1) }), /speaker changes inside the beat \(L06 asura → L07 narrator\)/)
+  const sp = clone(SCREENPLAY)
+  sp.beats.flatMap((b) => b.lines).find((l) => l.id === 'L16').emotion = 'playful'
+  const sp2 = clone(sp)
+  for (const l of sp2.beats.flatMap((b) => b.lines)) if (l.id === 'L15') Object.assign(l, { speakerId: 'mohini' })
+  assert.match(errs((d) => { const f = d.scenes[4].beats; f[1].lines = ['L15', 'L16']; f.splice(2, 1) }, sp2), /emotion changes inside the beat \(L15 neutral → L16 playful\)/)
+  // the chase (L11, L12) is 2 lines: fine in one beat; the forest (8 lines) in one beat is not
+  assert.match(errs((d) => { const f = d.scenes[4]; f.beats = [{ ...f.beats[0], lines: f.beats.flatMap((b) => b.lines) }] }), /scene "forest": 8 lines in one beat/)
+  // L11 "… અને ભસ્માસુર તેમની પાછળ" — Bhasmasura acts, so he must be on screen
+  assert.match(errs((d) => { d.scenes[2].beats[0].characters.shift() }), /s3b1: L11 names asura as acting, but asura is not on screen/)
+  // L14 "… શિવને ભૂલી ગયો" — Shiva is only forgotten: allowed when listed offscreen
+  assert.match(errs((d) => { delete d.scenes[4].beats[0].offscreen }), /L14 names shiva as acted on/)
+  // a genitive ("શિવની મદદ", Shiva's help) is not an action
+  assert.doesNotMatch(errs(() => {}), /L13/)
+  // transforms
+  assert.match(errs((d) => { d.scenes[3].beats[0].transform.from = 'shiva' }), /transform from "shiva", who is not in this beat/)
+  assert.match(errs((d) => { d.scenes[3].beats[0].transform.at = 'L12.end' }), /transform time "L12.end" is not on a line of this beat/)
+  assert.match(errs((d) => { d.scenes[3].beats[0].transform.at = 'the end' }), /must be a line id/)
+  assert.match(errs((d) => { d.scenes[3].beats[0].transform.to = 'vishnu' }), /already in this beat/)
+  // after the transform the new character can be targeted (L19: the camera may push on Vishnu)
+  assert.doesNotMatch(errs((d) => { d.scenes[4].beats[5].camera = 'push:vishnu' }), /pushes on/)
+  assert.deepEqual([...namedInLine('યુધિષ્ઠિરે ભીમને ગળે લગાડ્યો.', [{ id: 'yudhi', name_gu: 'યુધિષ્ઠિર' }, { id: 'bhima', name_gu: 'ભીમ' }])], [['yudhi', 'subject'], ['bhima', 'object']])
+})
+
+test('patient model chain: strong models retried on 503 for ~10 min, then flash-lite; quota → fallback at once', async () => {
+  const { generateTextPatient } = await import('../src/providers/gemini.js')
+  const { ProviderError } = await import('../src/providers/http.js')
+  const schema = DirectorCritiqueSchema
+  let clock = 0
+  const slept = []
+  const sleep = async (ms) => { slept.push(ms); clock += ms }
+  const busy = () => new ProviderError('gemini', 'unavailable', 'high demand', { status: 503 })
+  const mk = (answerAt) => {
+    const tried = []
+    const call = async (model) => {
+      tried.push(model)
+      if (model === 'strong-a' && clock >= answerAt) return { text: JSON.stringify({ notes: [] }) }
+      if (model === 'lite') return { text: JSON.stringify({ notes: [] }) }
+      throw busy()
+    }
+    return { tried, call }
+  }
+  const opts = (call) => ({ prompt: 'x', schema, call })
+  const extra = { strong: ['strong-a', 'strong-b'], fallback: 'lite', sleep, now: () => clock }
+  // busy for 3 min, then the strong model answers
+  let m = mk(180_000)
+  let out = await generateTextPatient(opts(m.call), extra)
+  assert.equal(out.model, 'strong-a')
+  assert.equal(out.fallback, false)
+  assert.deepEqual(slept, [30_000, 60_000, 120_000])
+  // busy for ever: retried until ~10 min, then flash-lite
+  clock = 0; slept.length = 0
+  m = mk(Infinity)
+  out = await generateTextPatient(opts(m.call), extra)
+  assert.equal(out.model, 'lite')
+  assert.equal(out.fallback, true)
+  assert.ok(slept.reduce((a, b) => a + b, 0) <= 600_000 && slept.length >= 5)
+  // every strong model out of daily quota: no waiting
+  clock = 0; slept.length = 0
+  const quota = async (model) => {
+    if (model === 'lite') return { text: JSON.stringify({ notes: [] }) }
+    throw new ProviderError('gemini', 'quota_exhausted', 'per day', { status: 429 })
+  }
+  out = await generateTextPatient(opts(quota), extra)
+  assert.equal(out.model, 'lite')
+  assert.deepEqual(slept, [])
+})
+
 test('plan slots: one design per character, one set per location, one beat per beat with figures', () => {
   const slots = planSlots(DIRECTOR)
   assert.equal(slots.filter((s) => s.kind === 'design').length, 5)
   assert.equal(slots.filter((s) => s.kind === 'set').length, 5)
-  assert.equal(slots.filter((s) => s.kind === 'beat').length, 21)
+  assert.equal(slots.filter((s) => s.kind === 'beat').length, 24) // 22 beats + 2 transform images
+  const to = slots.find((s) => s.key === 'beat:s4b1_to')
+  assert.deepEqual(to.refs, ['beat:s4b1', 'design:mohini'])
+  assert.equal(to.figures, 1)
+  assert.match(to.prompt, /^Image 1 is the exact picture\. Replace Vishnu \(at the centre\) with Mohini \(image 2\) in exactly the same place/)
   const b = slots.find((s) => s.key === 'beat:s2b3')
   assert.deepEqual(b.refs, ['set:tapovan', 'design:asura', 'design:shiva', 'design:parvati'])
   assert.match(b.prompt, /^Image 1 is the exact background\. .*Bhasmasura \(image 2\) at the left, kneeling, palms joined, facing right; Shiva \(image 3\) at the centre/)
@@ -113,6 +192,7 @@ test('director.generate: draft → critique → revision; stored, flow switched,
   const calls = []
   const r = await runDirector({ projectId: pid }, ctx, { gen: fakeGen(calls) })
   assert.deepEqual(calls, ['director draft', 'director critique', 'director revision'])
+  assert.deepEqual((await Project.findById(pid).lean()).director.models, { draft: 'fake-director', critique: 'fake-critic', revision: 'fake-director' })
   assert.equal(r.errors, 0)
   const p = await Project.findById(pid).lean()
   assert.equal(p.flow, 'storybook')
@@ -120,7 +200,7 @@ test('director.generate: draft → critique → revision; stored, flow switched,
   assert.equal(p.director.version, 1)
   assert.equal(p.director.approved, false)
   assert.ok(p.director.critique.notes.some((n) => n.source === 'ai'))
-  assert.equal(await PlanImage.countDocuments({ projectId: pid }), 31)
+  assert.equal(await PlanImage.countDocuments({ projectId: pid }), 34)
   assert.throws(() => approveGate(p, 'g3', { planImages: [] }), /director plan is not approved/)
 })
 
@@ -179,6 +259,10 @@ test('image jobs v2: designs and sets first; a beat once its references are appr
   assert.equal(rm.kind, 'remove')
   assert.equal(rm.refs[0].role, 'full')
   assert.equal(manifest.items.find((i) => i.slot === 'design:asura').width, 768)
+  // candidates: designs and sets 2, beats 1
+  assert.equal(manifest.items.find((i) => i.slot === 'design:asura').candidates, 2)
+  assert.equal(rm.candidates, 2)
+  assert.equal(beat.candidates, 1)
   assert.ok(!manifest.items.some((i) => i.slot === 'set:kailash')) // approved slots never go out again
   images = await loadPlanImages(pid)
   assert.equal(images.find((i) => i.key === 'set:tapovan').requested, false)

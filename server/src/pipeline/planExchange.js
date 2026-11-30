@@ -85,7 +85,10 @@ export function selectExport(images, { includeGenerated = false } = {}) {
 }
 
 /** image.export for a storybook-flow project: the jobs zip (manifest.json + refs/). */
-export async function runPlanExport({ projectId, includeGenerated = false, candidates = 2 }, ctx) {
+/** Candidates per kind (review 2026-12-01): designs and sets 2 (a human picks), beats 1 (regenerate only rejected ones). */
+export const CANDIDATES = { design: 2, set: 2, remove: 2, beat: 1 }
+
+export async function runPlanExport({ projectId, includeGenerated = false, candidates = null }, ctx) {
   const project = await loadProject(projectId)
   if (!project.gates?.g2?.approved) throw stepError('gate_locked', 'The screenplay is not approved yet.', 'Approve the screenplay (G2) first.')
   const images = await loadPlanImages(projectId)
@@ -107,11 +110,11 @@ export async function runPlanExport({ projectId, includeGenerated = false, candi
   for (const [i, { slot: s, kind }] of items.entries()) {
     await ctx.progress?.(Math.round((80 * i) / items.length), `export: ${s.key} (${kind})`)
     const refs = []
-    if (kind === 'beat') for (const r of s.refs) refs.push(await addRef(byKey.get(r).image.assetId, r, r.startsWith('set:') ? 'set' : 'design'))
+    if (kind === 'beat') for (const r of s.refs) refs.push(await addRef(byKey.get(r).image.assetId, r, r.startsWith('design:') ? 'design' : 'set'))
     if (kind === 'remove') refs.push(await addRef(s.removeFrom, s.key, 'full'))
     out.push({
       slot: s.key, kind, file: slotFile(s.key), label: s.label, prompt: planPrompt(s, kind), width: s.width, height: s.height,
-      seed: s.image?.seed ?? randomSeed(), candidates: kind === 'design' ? Math.max(2, candidates) : candidates, refs,
+      seed: s.image?.seed ?? randomSeed(), candidates: candidates ?? CANDIDATES[kind] ?? 1, refs,
     })
   }
   const manifest = {

@@ -93,6 +93,58 @@ def test_compile_reports_missing_images_and_lines():
         _compile(d)
 
 
+def _transform_director():
+    d = _director()
+    d["characters"].append({"id": "god", "name_gu": "g", "name_en": "g", "gender": "male", "kind": "deity", "design_prompt": "d", "voice": "Puck"})
+    b2 = d["scenes"][0]["beats"][1]
+    b2["transform"] = {"from": "foe", "to": "god", "at": "L3.end-1.2"}
+    d["scenes"][0]["beats"][2]["characters"].append({"id": "god", "pose": "p", "position": "right", "facing": "left"})
+    d["scenes"][0]["beats"][2]["camera"] = "push:god"
+    return d
+
+
+def test_transform_swaps_the_same_actor_with_a_flash_and_the_new_character_answers_to_it():
+    images = {"set:field": "images/field.png", "set:hill": "images/hill.png", "beat:b1": "images/b1.png", "beat:b2": "images/b2.png",
+              "beat:b2_to": "images/b2to.png", "beat:b3": "images/b2to.png", "beat:b4": "images/b4.png"}
+    figs = {"images/b1.png": [BOX(300)], "images/b2.png": [BOX(320), BOX(1000)], "images/b2to.png": [BOX(320), BOX(990, 260)], "images/b4.png": [BOX(700)]}
+    lines = [{"id": f"L{i}", "speaker": "narrator", "text": "x", "audio": f"voices/L{i}.wav"} for i in range(1, 6)]
+    plan = compile_plan(_transform_director(), lines, images, lambda full, empty: figs[full], lambda ref: (1536, 1024))
+    one = plan["scenes"][0]
+    assert set(one["cast"]) == {"hero", "foe"}  # god plays on foe's actor
+    t = [w for w in one["swaps"] if w["character"] == "foe"]
+    assert t == [{"character": "foe", "image": {"cut": "images/b2to.png", "index": 1}, "at": "L3.end-1.2", "xfade": 0.6}]
+    flash = [e for e in one["effects"] if e["type"] == "flash"][0]
+    assert flash["target"] == "foe" and flash["at"] == "L3.end-0.90"
+    assert "exit" not in one["cast"]["foe"]  # god is still there in b3
+    assert any(c["target"] == "foe" and c.get("zoom") == 1.3 for c in one["camera"] if isinstance(c["target"], str))  # push:god → foe's actor
+    with pytest.raises(CompileError, match="transform image"):
+        compile_plan(_transform_director(), lines, {k: v for k, v in images.items() if k != "beat:b2_to"}, lambda full, empty: figs[full], lambda ref: (1536, 1024))
+
+
+def test_scene_enter_none_and_the_default_for_a_returning_location():
+    d = _director()
+    d["scenes"].append({"id": "three", "location": "field", "title_en": "", "beats": [dict(d["scenes"][1]["beats"][0], id="b5", lines=["L5"])]})
+    d["scenes"][1]["beats"][0]["lines"] = ["L4"]
+    d["scenes"][0]["beats"][2]["lines"] = ["L3"]
+    d["scenes"][0]["beats"][1]["lines"] = ["L2"]
+    imgs = {"set:field": "images/field.png", "set:hill": "images/hill.png", "beat:b1": "images/b1.png", "beat:b2": "images/b2.png",
+            "beat:b3": "images/b2.png", "beat:b4": "images/b4.png", "beat:b5": "images/b4.png"}
+    plan = _compile(d, images=imgs)
+    assert plan["scenes"][1]["cast"]["hero"]["enter"] == "popup"  # a new place
+    back = plan["scenes"][2]["cast"]["hero"]
+    assert back["enter"] == "none" and back["at"] == 0  # back at the field: already there
+    d["scenes"][2]["enter"] = "popup"
+    assert _compile(d, images=imgs)["scenes"][2]["cast"]["hero"]["enter"] == "popup"
+    d["scenes"][1]["enter"] = "none"
+    assert _compile(d, images=imgs)["scenes"][1]["cast"]["hero"]["enter"] == "none"
+
+
+def test_shift_ref():
+    from kv_worker.render.storybook.compile import shift_ref
+    assert shift_ref("L13.end-1.2", 0.3) == "L13.end-0.90" and shift_ref("L19", 0.3) == "L19+0.30" and shift_ref(2.0, 0.3) == 2.3
+    assert shift_ref("L4@0.5+0.2", -0.2) == "L4@0.5"
+
+
 DATA = Path(os.environ.get("BHASMASUR_DIR", r"D:\bhasmasur"))
 
 
@@ -111,7 +163,11 @@ def test_bhasmasura_director_plan_compiles_close_to_the_hand_plan(tmp_path):
     assert [s["id"] for s in plan["scenes"]] == [s["id"] for s in hand["scenes"]]
     for a, b in zip(plan["scenes"], hand["scenes"]):
         assert a["lines"] == b["lines"] and a["location"] == b["location"]
-        assert set(b["cast"]) <= set(a["cast"])  # the compiled forest scene also brings Vishnu in by name
+        assert set(b["cast"]) == set(a["cast"])  # transforms play on one actor, as in the hand plan
+    vk, forest, end = plan["scenes"][3], plan["scenes"][4], plan["scenes"][5]
+    assert [(w["character"], w["image"]["cut"], w["at"]) for w in vk["swaps"]] == [("vishnu", "images/s6_mohini.png", "L13.end-1.2")]
+    assert forest["swaps"][-2]["image"]["cut"] == "images/s9_full.png" and forest["swaps"][-2]["at"] == "L19+0.6"
+    assert {c["enter"] for c in end["cast"].values()} == {"none"}  # back on Kailash: already there
     prep = prepare(plan, roots, ffmpeg="ffmpeg", assets_dir=ROOT_DIR / "assets", work=tmp_path, out_size=(1280, 720), log=lambda m: None)
     rep = framing_report(prep)
     assert rep["clips"] == [] and rep["titles"] == []

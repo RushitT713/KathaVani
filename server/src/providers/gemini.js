@@ -152,6 +152,44 @@ export async function generateText(opts, { ctx, label = 'text', models = textMod
   return out
 }
 
+export const PATIENCE_MS = 10 * 60_000
+const realSleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+/**
+ * Quality first (director draft / critique / revise, review 2026-12-01): the strong models (GEMINI_SCRIPT_MODEL, in order)
+ * are retried round after round with backoff (30 s, 60 s, 120 s, 120 s…) while they are merely busy (503/504/timeout/
+ * rate limit), for up to `patienceMs` (~10 min). Only then — or at once when every strong model is out of daily quota —
+ * does the call fall back to GEMINI_TEXT_MODEL (flash-lite). Returns {data, model, usage, waitedMs, fallback}.
+ * @param {object} opts generateJson options
+ * @param {{ctx?, label?, strong?:string[], fallback?:string, patienceMs?:number, sleep?:Function, now?:Function}} [extra]
+ */
+export async function generateTextPatient(opts, { ctx, label = 'text', strong, fallback = config.GEMINI_TEXT_MODEL, patienceMs = PATIENCE_MS, sleep = realSleep, now = Date.now } = {}) {
+  const list = (strong ?? textModels().filter((m) => m !== fallback)).filter(Boolean)
+  const t0 = now()
+  for (let round = 0; list.length; round++) {
+    const errs = []
+    for (const model of list) {
+      try {
+        const out = await generateJson({ ...opts, model, retries: 0 })
+        await ctx?.log?.(`${label}: answered by ${model}${round ? ` (after ${Math.round((now() - t0) / 1000)} s of retries)` : ''}`)
+        return { ...out, waitedMs: now() - t0, fallback: false }
+      } catch (err) {
+        if (!isFallbackError(err)) throw err
+        errs.push(err)
+      }
+    }
+    if (errs.every((e) => e.code === 'quota_exhausted')) break
+    const wait = Math.min(120_000, 30_000 * 2 ** round)
+    if (now() - t0 + wait > patienceMs) break
+    await ctx?.log?.(`${label}: ${list.join(', ')} busy (${errs.map((e) => e.status ?? e.code).join(', ')}); retrying in ${wait / 1000} s`, 'warn')
+    await sleep(wait)
+  }
+  await ctx?.log?.(`${label}: strong models unavailable after ${Math.round((now() - t0) / 1000)} s; falling back to ${fallback}`, 'warn')
+  const out = await generateJson({ ...opts, model: fallback })
+  await ctx?.log?.(`${label}: answered by ${fallback}`)
+  return { ...out, waitedMs: now() - t0, fallback: true }
+}
+
 /**
  * Hard per-request deadline. The SDK's httpOptions.timeout did not fire on 2026-11-23 (a 3.6-flash call hung 14 min),
  * so the call is aborted AND raced against a timer; the timeout surfaces as a network "timed out" error → next model.

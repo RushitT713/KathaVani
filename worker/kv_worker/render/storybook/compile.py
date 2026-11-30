@@ -8,6 +8,10 @@ storybook renderer plays. Rules:
   position (left → right); a character's first beat in a scene → pop-up (first beat: after the lead, staggered;
   later beats: 0.3 s into the beat's first line); a later beat with a different image → a pose swap at its first line;
   a character absent from every later beat of the scene → exit (fade) when it leaves;
+- scene `enter`: "popup" (default) or "none" (the first beat's figures are already there; the default for a scene that
+  returns to an earlier location);
+- a beat `transform` {from, to, at}: the `from` figure flashes and crossfades into the `to` figure cut from the
+  `beat:<id>_to` image at the same place (one actor: `to` then answers to that actor for the rest of the scene);
 - camera from intents (wide | two-shot | push:<id>); the framing rules in camera.py do the rest;
 - effects from tags with default parameters; titles: the opening title (sky, first scene) and the moral (last scene,
   after the last line, after the final pull-out); a music bed, per-scene ambience, whoosh on pop-ups.
@@ -16,6 +20,7 @@ The result is validated by parse_plan; compile never writes files.
 
 from __future__ import annotations
 
+import re
 from typing import Callable
 
 from .plan import parse_plan
@@ -27,6 +32,7 @@ MUSIC = "assets/audio/music/indian-music-with-sitar-tanpura-and-sarangi.mp3"
 NARRATOR_TEMPO, SPEAKER_TEMPO = 1.12, 1.06
 OPEN_LEAD, LEAD, TAIL, END_TAIL = 4.2, 1.4, 1.2, 5.5
 PUSH_ZOOM, TWO_SHOT_ZOOM = 1.3, 1.15
+TRANSFORM_XFADE, TRANSFORM_FLASH = 0.6, 0.3  # the crossfade starts at `at`; the flash peaks 0.3 s later
 
 
 class CompileError(ValueError):
@@ -56,6 +62,25 @@ def match_figures(chars: list[dict], boxes: list[dict], width: float) -> dict[st
 def _after(base, off: float):
     """A time ref `off` seconds after base (a line id, or None = scene start)."""
     return round(off, 2) if base is None else f"{base}+{off:.2f}"
+
+
+def shift_ref(ref, dt: float):
+    """A time ref moved by dt seconds ("L13.end-1.2" + 0.3 → "L13.end-0.90"; 2.0 + 0.3 → 2.3)."""
+    if isinstance(ref, (int, float)):
+        return round(ref + dt, 2)
+    m = re.fullmatch(r"(.*?)([+-]\d+(?:\.\d+)?)?", str(ref).strip())
+    base, off = m.group(1), float(m.group(2) or 0) + dt
+    return base if abs(off) < 1e-9 else f"{base}{off:+.2f}"
+
+
+def scene_aliases(beats: list[dict]) -> dict[str, str]:
+    """Transforms of one scene: the character it becomes → the actor (cast key) it plays on."""
+    alias: dict[str, str] = {}
+    for b in beats:
+        t = b.get("transform")
+        if t:
+            alias[t["to"]] = alias.get(t["from"], t["from"])
+    return alias
 
 
 def _effect(tag: dict, first: str, last: str, scene_first_beat: bool, pop_at: dict[str, tuple], W: int) -> dict | None:
@@ -97,6 +122,7 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
     speakers = {ln["speaker"] for ln in plan_lines.values()}
     tempo = {"*": SPEAKER_TEMPO, **({"narrator": NARRATOR_TEMPO} if "narrator" in speakers else {})}
     scenes = []
+    seen_locations: set[str] = set()
     n_scenes = len(director["scenes"])
     for si, ds in enumerate(director["scenes"]):
         first_scene, last_scene = si == 0, si == n_scenes - 1
@@ -112,7 +138,11 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
         current: dict[str, tuple[str, int]] = {}  # character → (beat image, index) on stage
         boxes_of: dict[str, dict] = {}  # character → current cut box (for two-shot points)
         beats = ds["beats"]
-        later = [{c["id"] for b in beats[k + 1:] for c in b["characters"]} for k in range(len(beats))]
+        alias = scene_aliases(beats)
+        key_of = lambda cid: alias.get(cid, cid)  # noqa: E731
+        later = [{key_of(c["id"]) for b in beats[k + 1:] for c in b["characters"]} for k in range(len(beats))]
+        enter = ds.get("enter") or ("none" if ds["location"] in seen_locations else "popup")
+        seen_locations.add(ds["location"])
         prev_cam = None if first_scene else ("wide", None)
         if first_scene:
             camera.append({"at": 0, "target": {"x": W / 2, "y": (W / (16 / 9)) / 2}})  # top of the set: the title's sky
@@ -129,26 +159,42 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
                 boxes = cut(full, set_ref)
                 idx = match_figures(b["characters"], boxes, W)
                 for c in b["characters"]:
-                    cid, ref = c["id"], (full, idx[c["id"]])
-                    boxes_of[cid] = boxes[idx[cid]]
-                    if cid not in cast:
+                    cid, ref = key_of(c["id"]), (full, idx[c["id"]])
+                    boxes_of[cid] = boxes[idx[c["id"]]]
+                    if cid not in cast and bi == 0 and enter == "none":
+                        cast[cid] = {"image": {"cut": full, "index": idx[c["id"]]}, "enter": "none", "phase": round(0.4 + 0.7 * len(cast), 2)}
+                    elif cid not in cast:
                         base, off = (None, 0.6 + 0.45 * n_pop) if bi == 0 and not first_scene else (first, (0.4 if bi == 0 else 0.3) + 0.45 * n_pop)
                         at = _after(base, off)
                         n_pop += 1
-                        cast[cid] = {"image": {"cut": full, "index": idx[cid]}, "enter": "popup", "at": at, "phase": round(0.4 + 0.7 * len(cast), 2)}
+                        cast[cid] = {"image": {"cut": full, "index": idx[c["id"]]}, "enter": "popup", "at": at, "phase": round(0.4 + 0.7 * len(cast), 2)}
                         pop_at[cid] = (base, off)
                         sfx.append({"name": "whoosh-2", "at": at, "gainDb": -10})
                     elif current.get(cid) != ref:
-                        swaps.append({"character": cid, "image": {"cut": full, "index": idx[cid]}, "at": first})
+                        swaps.append({"character": cid, "image": {"cut": full, "index": idx[c["id"]]}, "at": first})
                     current[cid] = ref
+                t = b.get("transform")
+                if t:
+                    after = images.get(f"beat:{b['id']}_to")
+                    if not after:
+                        raise CompileError(f"beat {b['id']}: no approved transform image (beat:{b['id']}_to)")
+                    chars2 = [dict(c, id=t["to"]) if c["id"] == t["from"] else c for c in b["characters"]]
+                    boxes2 = cut(after, set_ref)
+                    k2 = match_figures(chars2, boxes2, W)[t["to"]]
+                    actor = key_of(t["from"])
+                    swaps.append({"character": actor, "image": {"cut": after, "index": k2}, "at": t["at"], "xfade": TRANSFORM_XFADE})
+                    effects.append({"type": "flash", "target": actor, "at": shift_ref(t["at"], TRANSFORM_FLASH), "width": 0.8, "r": 600, "strength": 1.0})
+                    sfx.append({"name": "whoosh-2", "at": t["at"], "gainDb": -9})
+                    current[actor], boxes_of[actor] = (after, k2), boxes2[k2]
             # exits: on stage, not in this beat, never back in this scene
-            here = {c["id"] for c in b["characters"]}
+            here = {key_of(c["id"]) for c in b["characters"]}
             for cid in list(current):
                 if cid not in here and cid not in later[bi] and "exit" not in cast[cid] and "ash" not in cast[cid]:
                     if not any(e["type"] == "ash" and e.get("target") == cid for e in effects):
                         cast[cid]["exit"] = {"at": first, "dur": 0.6}
                     current.pop(cid)
             for tag in b.get("effects", []):
+                tag = dict(tag, target=key_of(tag["target"])) if tag.get("target") else tag
                 e = _effect(tag, first, last, bi == 0, {k: v for k, v in pop_at.items()}, W)
                 if e and not any(x["type"] == e["type"] and x.get("target") == e.get("target") and e["type"] in ("rain", "sun", "birds", "leaves", "stars") for x in effects):
                     effects.append(e)
@@ -156,6 +202,8 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
                         sfx.append({"name": "thud", "at": e["at"], "gainDb": -8})
             # camera intent
             intent = (b.get("camera") or "wide").strip()
+            if intent.startswith("push:"):
+                intent = "push:" + key_of(intent[5:])
             key: dict
             if intent.startswith("push:") and intent[5:] in here:
                 key = {"at": f"{first}+0.6", "target": intent[5:], "zoom": PUSH_ZOOM, "until": f"{last}.end", "drift": 0.02}
