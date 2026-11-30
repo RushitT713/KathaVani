@@ -127,6 +127,17 @@ def _probe_seconds(ffmpeg: str, p: Path) -> float:
     return float(out.stdout.strip())
 
 
+def framing_report(prep: dict) -> dict:
+    """Clipped characters during camera holds across the plan (global seconds) + the camera warnings."""
+    clips, warns = [], []
+    for spec, off in zip(prep["specs"], prep["offsets"]):
+        r = SceneRenderer(spec)
+        sid = spec.plan["scenes"][spec.index]["id"]
+        clips += [{**c, "scene": sid, "from": round(off + c["from"], 2), "to": round(off + c["to"], 2)} for c in r.clips]
+        warns += r.warnings
+    return {"clips": clips, "warnings": warns}
+
+
 # ---- frames (runs in pool processes) ----
 _RENDERERS: dict = {}
 
@@ -181,6 +192,10 @@ def render_plan(plan: dict, roots: dict, out: Path, *, ffmpeg: str = "ffmpeg", a
     progress(1, "Preparing voices, cut-outs and subtitles")
     prep = prepare(plan, roots, ffmpeg=ffmpeg, assets_dir=assets_dir, work=work, out_size=size, log=log)
     fps = int(plan["fps"])
+    framing = framing_report(prep)
+    for c in framing["clips"]:
+        log(f"framing: {c['character']} clipped ({'/'.join(c['edges'])}) in {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
+    log(f"framing: {len(framing['clips'])} clipped characters during camera holds")
     t_prep = time.time() - t_start
     log(f"prepared in {t_prep:.1f} s; total {prep['total']:.2f} s")
     # frames
@@ -259,7 +274,7 @@ def render_plan(plan: dict, roots: dict, out: Path, *, ffmpeg: str = "ffmpeg", a
         "size": list(size), "fps": fps, "frames": total_frames, "seconds": round(prep["total"], 3), "renderSec": round(time.time() - t_start, 1),
         "prepSec": round(t_prep, 1), "frameSec": round(frame_sec, 1), "procs": procs, "rendererVersion": RENDERER_VERSION,
         "loudness": {"I": float(m["input_i"]), "TP": float(m["input_tp"]), "LRA": float(m["input_lra"])},
-        "subtitles": prep["subtitles"], "warnings": sorted(warns | set(prep["warnings"])),
+        "subtitles": prep["subtitles"], "warnings": sorted(warns | set(prep["warnings"])), "framing": framing["clips"],
         "scenes": [{"id": s.plan["scenes"][s.index]["id"], "start": round(o, 3), "dur": round(s.times.duration, 3),
                     "lines": {k: [round(a, 3), round(b, 3)] for k, (a, b) in s.times.lines.items()}}
                    for s, o in zip(prep["specs"], prep["offsets"])],

@@ -101,8 +101,8 @@ class Actor:
     def _draw1(self, c, t, L, x, y, w):
         h, wd = L.shape[:2]
         p = 99.0 if self.t_in is None else (t - self.t_in) / self.pop
-        if p < 1:
-            sy, topw, al = ease_out_back(p), 0.55 + 0.45 * min(1, p * 1.3), min(1, p * 4)
+        if p < 1:  # the overshoot never lifts the figure past the image top
+            sy, topw, al = min(ease_out_back(p), max(1.0, (y + h) / h)), 0.55 + 0.45 * min(1, p * 1.3), min(1, p * 4)
         else:
             sy, topw, al = 1.0, 1.0, 1.0
         if self.out:

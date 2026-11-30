@@ -42,7 +42,10 @@ def test_tiny_scene_frames(tmp_path):
         assert f.shape == (360, 640, 3) and f.dtype == np.uint8
     hero = r.actors["hero"]
     assert not hero.visible(0.2) and hero.visible(2.0)
-    assert r.cam.at(1.0)[2] == 1.4
+    # the push waits for the pop-up (0.5–1.25 s) to finish, then frames the whole figure (no clips)
+    assert r.cam.at(1.0)[2] == 1.0 and r.cam.at(1.3)[2] == 1.0
+    assert 1.0 < r.cam.at(r.D)[2] <= 1.4
+    assert r.clips == []
     # the band darkens the bottom rows while a subtitle shows
     assert after[-10:].mean() < before[-10:].mean()
     # same t → same frame (pure function of t, so chunks can render in any process)

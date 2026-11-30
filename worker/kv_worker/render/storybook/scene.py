@@ -14,7 +14,7 @@ import numpy as np
 
 from . import effects as fx
 from .actor import Actor
-from .camera import Cam, build_keys, shoot
+from .camera import Cam, Figure, build_keys, framing_clips, shoot
 from .layers import load_bg, load_layer
 from .plan import locate
 from .subtitles import band_alpha, draw_band
@@ -75,10 +75,28 @@ class SceneRenderer:
         self.sprites = fx.Sprites(Path(spec.sky_dir), self.paint)
         self.fx = [self._prep(e) for e in s["effects"] if e["type"] not in ("ash",)]
         OW, OH = spec.out
-        keys, warns = build_keys(s["camera"], self.R, lambda n, t: self.actors[n].box_at(t), self.W, self.H, OW / OH)
+        self.figures = {n: self._figure(n, a) for n, a in self.actors.items()}
+        keys, self.holds, warns = build_keys(s["camera"], self.R, self.figures, self.W, self.H, OW / OH, self.D)
         self.warnings += [f"{s['id']}.{w}" for w in warns]
         self.cam = Cam(keys or [(0.0, self.W / 2, float(self.H), 1.0)])
+        self.clips = framing_clips(self.cam, self.holds, self.figures, self.W, self.H, OW / OH)
         self.vig = fx.vignette(OW, OH)
+
+    @staticmethod
+    def _figure(name: str, a: Actor) -> Figure:
+        poses = []
+        for t, L, x, y, _ in a.poses:
+            ys, xs = np.nonzero(L[..., 3] > 0.08)
+            box = (x + xs.min(), y + ys.min(), x + xs.max() + 1, y + ys.max() + 1) if len(xs) else (x, y, x + L.shape[1], y + L.shape[0])
+            poses.append((-np.inf if t is None else t, tuple(float(v) for v in box)))
+        t_out = np.inf
+        if a.out:
+            t_out = a.out[0] + a.out[1]
+        if a.ash:
+            t_out = min(t_out, a.ash[0] + a.ash[1])
+        t_in = -np.inf if a.t_in is None else a.t_in
+        pop = (a.t_in, a.t_in + a.pop) if a.t_in is not None and a.pop > 0.1 else None
+        return Figure(name, poses, t_in=t_in, t_out=float(t_out), pop=pop)
 
     def _layer(self, c: dict):
         im = c["image"]

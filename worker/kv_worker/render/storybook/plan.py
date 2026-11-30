@@ -263,6 +263,8 @@ def _scene(v: _V, s, path: str, lines: dict) -> dict:
                 o["offset"] = [float(x) for x in off]
             else:
                 v.err(f"{p}.offset", "must be [dx, dy] pixels from the layer's top-left")
+        if "travel" in c:
+            o["travel"] = v.num(c, "travel", p, lo=0.2, hi=60)
         if "until" in c:
             o["until"] = v.ref(c["until"], f"{p}.until", idset)
             o["drift"] = v.num(c, "drift", p, 0.02, lo=-0.5, hi=0.5)

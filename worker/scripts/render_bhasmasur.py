@@ -5,8 +5,9 @@
         [--out renders\\bhasmasur_storybook.mp4] [--preview] [--scenes tapovan,chase] [--procs 10] [--compare D:\\bhasmasur\\bhasmasur_v3.mp4]
 
 Voices: audio_v3 holds the final per-line re-cut used for v3 (the L*.wav in D:\\bhasmasur\\audio are an older, wrong
-split; only its lines.json is read, for the texts). Writes the MP4, <out>_grid.jpg (4×4 frames) and, when the v3
-video exists, <out>_vs_v3.jpg (same timestamps, v3 left / storybook right).
+split; only its lines.json is read, for the texts). Prints every character clipped by the frame during a camera
+hold. Writes the MP4, <out>_grid_N.jpg (a frame every 2 s, labelled, one sheet per minute) and, when the v3 video
+exists, <out>_vs_v3.jpg (8 timestamps, v3 left / storybook right).
 """
 
 from __future__ import annotations
@@ -58,16 +59,33 @@ def duration(video: Path) -> float:
     return float(out.stdout.strip())
 
 
-def grid(video: Path, out: Path, n: int = 16, cols: int = 4, w: int = 480) -> list[float]:
-    d = duration(video)
-    ts = [d * (i + 0.5) / n for i in range(n)]
-    ims = [grab(video, t, w) for t in ts]
+def grid(video: Path, out_stem: Path, step: float = 2.0, cols: int = 6, per_sheet: int = 30, w: int = 480) -> list[Path]:
+    """A frame every `step` s, labelled m:ss, one sheet per minute: <stem>_grid_1.jpg, _2, …"""
+    import tempfile
+    from PIL import ImageDraw, ImageFont
+    with tempfile.TemporaryDirectory() as td:
+        subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps=1/{step}:round=down,scale={w}:-2",
+                        str(Path(td) / "f%04d.png")], check=True)
+        frames = sorted(Path(td).glob("f*.png"))
+        ims = [Image.open(f).convert("RGB") for f in frames]
+    font = ImageFont.load_default(size=26)
     h = ims[0].height
-    sheet = Image.new("RGB", (cols * w, (n // cols) * h), (20, 10, 8))
-    for i, im in enumerate(ims):
-        sheet.paste(im, ((i % cols) * w, (i // cols) * h))
-    sheet.save(out, quality=88)
-    return ts
+    sheets = []
+    for k in range(0, len(ims), per_sheet):
+        part = ims[k:k + per_sheet]
+        rows = (len(part) + cols - 1) // cols
+        sheet = Image.new("RGB", (cols * (w + 4), rows * (h + 4)), (20, 10, 8))
+        d = ImageDraw.Draw(sheet)
+        for i, im in enumerate(part):
+            x, y = (i % cols) * (w + 4), (i // cols) * (h + 4)
+            sheet.paste(im, (x, y))
+            t = (k + i) * step
+            d.rectangle([x, y, x + 78, y + 32], fill=(0, 0, 0))
+            d.text((x + 6, y + 2), f"{int(t // 60)}:{int(t % 60):02d}", fill=(255, 255, 255), font=font)
+        p = out_stem.with_name(f"{out_stem.name}_grid_{k // per_sheet + 1}.jpg")
+        sheet.save(p, quality=86)
+        sheets.append(p)
+    return sheets
 
 
 def compare(a: Path, b: Path, out: Path, ts: list[float], w: int = 640) -> None:
@@ -102,10 +120,15 @@ def main() -> None:
                       progress=lambda p, m=None: print(f"[{p:5.1f}%] {m or ''}", flush=True))
     print(json.dumps({k: rep[k] for k in ("seconds", "renderSec", "prepSec", "frameSec", "procs", "frames", "loudness", "warnings")}, ensure_ascii=False, indent=1))
     print("scenes:", ", ".join(f"{s['id']} {s['start']:.1f}+{s['dur']:.1f}" for s in rep["scenes"]))
+    print(f"framing: {len(rep['framing'])} clipped characters during camera holds")
+    for c in rep["framing"]:
+        print(f"  {c['character']} ({'/'.join(c['edges'])}) {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
     if not a.no_grid:
-        ts = grid(a.out, a.out.with_name(a.out.stem + "_grid.jpg"))
+        for p in grid(a.out, a.out.with_name(a.out.stem)):
+            print("grid:", p)
         if a.compare.is_file() and not a.scenes:
-            compare(a.compare, a.out, a.out.with_name(a.out.stem + "_vs_v3.jpg"), ts[1::2])
+            d = duration(a.out)
+            compare(a.compare, a.out, a.out.with_name(a.out.stem + "_vs_v3.jpg"), [d * (i + 0.5) / 8 for i in range(8)])
     print(f"done in {time.time() - t0:.1f} s → {a.out}")
 
 

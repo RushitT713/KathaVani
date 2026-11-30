@@ -66,13 +66,31 @@ Seconds from the scene start, or `"L04"` (line start), `"L04+0.5"`, `"L04-0.1"`,
 A target's position is taken from the pose it has at the effect's time (`at`, else `from`).
 
 ### Camera
-`[{at, target: "wide" | actor | {x, y}, zoom: 1.0, offset?, until?, drift: 0.02}]`, keys in set pixels, cosine ease
-from one key to the next. `until` adds a hold key at that time with `zoom + drift` (a slow push; negative = pull).
-`wide` = the full width, bottom-aligned. An actor target uses its pose at `at` (+ `offset`, default the upper-middle).
-Rules (actor targets): the figure's **feet stay above the subtitle band** (13 % of the frame): the window moves down,
-and a figure too tall to fit is zoomed out just enough (up to 15 % of it, e.g. raised hands, may leave the top). The
-**same push twice** on a character (same point and zoom as its last push) is varied: +0.06 zoom, drift reversed,
-and a warning goes into the render report. The camera only moves when the plan says so (hold during dialogue).
+`[{at, target: "wide" | actor | {x, y}, zoom: 1.0, offset?, travel: 1.5, until?, drift: 0.02}]`, keys in set pixels.
+Each key is a **move** that arrives at `at` after `travel` seconds (cosine ease; it never starts before the previous
+hold ends), then a **hold** until the next move starts. `until` makes the hold drift to `zoom + drift` by that time (a
+slow push; negative = pull). Use a long `travel` for a slow establishing glide. `wide` = the full width,
+bottom-aligned, zoom 1. An actor target aims at its pose's top-left + `offset` (default the upper-middle).
+
+Framing rules (applied to every key, over its whole hold; bboxes come from the cut-out layers' alpha):
+1. The target's **full figure** (raised hands, horns, crown … to the feet) is inside the frame with a 4 % margin at
+   the top and sides. The zoom is min(requested, the largest zoom that fits it).
+2. **Feet may sit behind the subtitle band** (as in v3), but stay inside the frame.
+3. **Nobody is left partly in frame.** Another character more than 15 % inside is included (a two-shot: the frame
+   shifts or zooms out); a smaller sliver is pushed fully out by shifting, or included when no shift can.
+4. **Close-ups zoom at most 1.3**, more only for a small figure (up to the zoom where it fills half the frame
+   height); point targets are capped at 1.3; `wide` is 1.0.
+
+Timing rules:
+- **Still during pop-ups:** no move or drift overlaps a pop-up (+ 0.1 s settle). A move finishes just before the
+  pop-ups or starts right after them, whichever keeps its arrival nearer the planned time.
+- **No waiting on an empty spot:** a move to a character that pops up before the next key starts after its pop-up.
+- A framing almost identical to the previous hold keeps holding (no tiny move). The **same push twice** on a
+  character (same point and zoom as its last push) is varied: +0.06 zoom, drift reversed.
+
+Every retimed move, widened shot and varied push is a warning in the render report. **Framing check:** the render
+samples every hold every 0.1 s and lists each character whose bbox the frame cuts (`framing` in the report:
+character, scene, from–to, edges); the Bhasmasura fixture has none (`tests/test_storybook_framing.py`).
 
 ## Paths
 Plan paths are `<root>/<file>`: `images/…` and `voices/…` are the bundle folders (dashboard import) or the folders
