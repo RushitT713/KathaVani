@@ -467,3 +467,10 @@ Tallest cast member of a location = 32 % of frame height at wide (`WIDE_FRAC`); 
 - **Voices v2**: one TTS request per speaker (all its lines, `<long pause>` between), Gemini text model returns per-line times, the worker snaps each boundary between two lines to ONE inter-line pause (so no word is ever dropped), checks against the speaker's own pace (short < 0.5×, long > 1.6×, repeated, missing → one single-line retry if the budget allows; boundary moved > 0.4 s → "check the cut", review only). **`GEMINI_TTS_DAILY_BUDGET`** (default 10) is checked before every TTS attempt, retries included.
 - **Gates (storybook flow)**: G3 = director plan approved + every slot approved + beats cut out; G4 = compiled plan newer than the director approval + every line voiced + a current 720p preview; G5 unchanged.
 - No new dependencies. Questions met and choices made: `docs/PHASE3-QUESTIONS.md`; results: `docs/PHASE3-REPORT.md`.
+
+## 2026-12-01 — Phase 3 review decisions (feature/phase3)
+- Director passes: quality over speed. `generateTextPatient` retries `GEMINI_SCRIPT_MODEL` (3.8-flash, 3.6-flash) on busy errors with 30/60/120 s backoff for ≤ 10 min, then flash-lite (at once if all are out of daily quota); `director.models` records each pass.
+- Plan granularity is a hard rule: one speaker and one emotion per beat; 3+ lines → 2+ beats; a character a narrator line names as acting or acted on (Gujarati subject/object endings) is on screen unless listed in the beat's `offscreen`.
+- `transform {from, to, at}` on a beat: a `beat:<id>_to` slot (an edit of the beat image) and, in the compiler, a swap with a 0.6 s crossfade + flash on ONE actor. Scene `enter: none` (default for a return to an earlier location).
+- Kaggle candidates: designs/sets/remove 2, beats 1. Boundary review flag stays at 0.4 s.
+- No new dependencies.

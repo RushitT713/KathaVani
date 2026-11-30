@@ -43,3 +43,26 @@ Each entry: the question, the choice (simplest option consistent with the docs),
 14. **Dry-run approvals.** To continue the dry run unattended I approved the generated director plan (it had 0 errors)
     as the human would; nothing else was approved. The plan has visible weaknesses a human should fix with
     "Revise with note" (see PHASE3-REPORT.md § Dry run).
+
+## After the review (1 Dec 2026): decisions taken by Rushit, and the choices made implementing them
+15. **"Any character named as acting must be present": how does code tell acting from mentioning?** Choice: Gujarati
+    case endings on the longest word of `name_gu`: subject (bare, `-ે/-એ`, `-જી`) and object (`-ને`, `-થી`) count,
+    the genitive (`-ની/-નો/-ના/-નું`, "Shiva's help") does not. Narrator lines → error; dialogue lines naming someone as
+    subject → warning (people talk about the absent). "Forgot Shiva" (Bhasmasura L14) is an object yet absent, so a
+    beat may list such a character in `offscreen` (a deliberate choice the critique can still question).
+16. **Emotion change** is read from the screenplay's per-line `emotion`; within one speaker a change is an error.
+    A pose change is a new beat by construction (a pose is per beat).
+17. **Where does the transformed figure come from?** Choice: a `beat:<beat>_to` slot = an edit of the approved beat
+    image (refs: the beat image + `design:<to>`), cut at `from`'s position. Same slot code, kind `beat`, so Upload /
+    Approve / Kaggle / cut-out need no new paths; the notebook needed no change (refs that are not designs are
+    full-size backgrounds; the export role of a `beat:` ref is now `set`).
+18. **Transform on screen:** one actor (the hand plan's way): a swap with a 0.6 s crossfade at `at`, a flash 0.3 s
+    later, a whoosh. `to` then answers to that actor for the rest of the scene.
+19. **Bhasmasura L19 needs Shiva AND Mohini before the transform**, an image the hand-made set never had. Choice:
+    `compile_bhasmasur.py` composes it (`s9_shiva_mohini.png`) from the existing cut-outs (Shiva from s9_full, Mohini
+    from s8_handhead) on the empty forest set: no new painting. L06/L07 split into two beats (speaker change); Bhasmasura
+    joins the chase from L11 ("… and Bhasmasura behind him"); Shiva is `offscreen` in L14.
+20. **Patient model chain**: backoff 30/60/120/120… s while the strong models are busy, total ≤ 10 min, then
+    flash-lite; when every strong model is out of DAILY quota there is no point waiting, so flash-lite at once.
+21. **Scene `enter`** is optional in the schema (structured output) with the default computed by the compiler (return
+    to an earlier location → none), so old plans compile unchanged except returning scenes.

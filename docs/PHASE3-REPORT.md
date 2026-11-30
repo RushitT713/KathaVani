@@ -96,6 +96,31 @@ the voices are complete.
    beat's cut-out figure count, then approve → G3.
 5. **Compile, render the 720p animatic, watch it**, then G4 → final 1080p → export → G5.
 
+## After the review (1 Dec 2026)
+The six decisions on the open questions below are implemented (choices in PHASE3-QUESTIONS.md 15–21):
+1. **Director models:** every pass retries 3.8-flash / 3.6-flash on 503 with backoff for up to ~10 min before
+   flash-lite; `director.models` records each pass's model and the dashboard shows it (flash-lite marked).
+2. **Granularity + presence checks** (prompt + code): one speaker and one emotion per beat; 3+ lines → 2+ beats;
+   a character a narrator line names as acting or acted on must be in the beat (or `offscreen` when only remembered).
+   Video #2's l16 ("Yudhishthira embraced Bhima") is now an error unless Bhima is in the beat.
+3. **`transform {from, to, at}`** on a beat + a `beat:<id>_to` image slot; compiled as a flash + crossfade on one actor.
+4. **Kaggle candidates:** designs and sets 2, beats 1.
+5. Boundary flag kept at 0.4 s.
+6. **Scene `enter: none`**, the default for a scene that returns to an earlier location.
+
+**Re-compiled Bhasmasura** (`renders/bhasmasur_compiled_720p.mp4`, grids `_grid_1..3.jpg`, transform frames
+`renders/bhasmasur_compiled_transforms.jpg`): 173.5 s, −14.2 LUFS / −1.3 dBTP, 0 clipped characters, 0 titles over
+characters, 103 s to render. Now the same cast per scene as the hand plan:
+- Vaikuntha: Vishnu flashes and turns into Mohini at L13.end−1.2 (`s6_mohini.png`).
+- Forest L19: Shiva pops up beside Mohini, then Mohini flashes and turns into Vishnu at L19+0.6 (`s9_full.png`).
+  The "before" image (Shiva + Mohini) is composed from the existing cut-outs (no new painting).
+- Kailash at the end: Shiva and Parvati are already there (`enter: none` by default).
+- Fixture changes forced by the new checks: L06 / L07 split (speaker change), Bhasmasura on screen from L11, Shiva
+  `offscreen` in L14 ("forgot Shiva").
+
+Tests after the changes: worker **150 passed**, server **156 passed**, client lint + build clean. No TTS used.
+The Video #2 dry-run director plan was written under the old rules; regenerating it will apply the new ones.
+
 ## Open questions (details in PHASE3-QUESTIONS.md)
 1. **Director quality on flash-lite.** All three passes fell back to flash-lite (503s). The draft-critique-revise loop
    still misses logic slips (l16). Should the director retry later on 3.8-flash instead of falling back?

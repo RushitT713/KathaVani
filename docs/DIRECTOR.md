@@ -17,10 +17,11 @@ Code: schema `server/src/lib/schemas/director.js`, checks `server/src/lib/direct
   characters: [{ id, name_gu, name_en, gender: male|female|other, kind: human|deity|animal|other,
                  design_prompt (< 40 words), voice (Gemini TTS voice name) }],
   locations:  [{ id, name_en, set_prompt }],
-  scenes: [{ id, location, title_en,
+  scenes: [{ id, location, title_en, enter?: popup|none,
              beats: [{ id (unique in the plan), lines: [lineId…],
                        characters: [{ id, pose, position: left|centre-left|centre|centre-right|right, facing: left|right }] (≤ 3),
-                       image_prompt, effects: [{ type, target }], camera: wide | two-shot | push:<id> }] }] }
+                       image_prompt, effects: [{ type, target }], camera: wide | two-shot | push:<id>,
+                       offscreen?: [id…], transform?: { from, to, at } }] }] }
 ```
 
 ## Rules (errors block approval; warnings are shown)
@@ -32,11 +33,22 @@ Code: schema `server/src/lib/schemas/director.js`, checks `server/src/lib/direct
 | Effects only from `rain sun birds leaves stars glow flash shake ash`; glow / flash / ash target a character in the beat | error |
 | Camera `wide`, `two-shot` or `push:<character in the beat>` | error |
 | Design prompt < 40 words; voice from the Gemini voice list; every speaking character has a design | error |
+| A new beat at every speaker change and every emotion change (one speaker + one emotion per beat) | error |
+| A scene with 3+ lines has 2+ beats | error |
+| A character a **narrator** line names as acting (subject: bare, `-ે/-એ`, `-જી`) or acted on (object: `-ને`, `-થી`) is in the beat (or its `transform.to`), unless listed in `offscreen` (only remembered / talked about). A genitive (`-ની/-નો/-ના/-નું`, "Shiva's help") is not an action. Matched on the longest word of `name_gu`. | error |
+| The same for a **dialogue** line naming someone as subject | warning |
+| `transform`: `from` in the beat, `to` a known character not in the beat, `at` = a line of the beat (`L13`, `L13.end`, `L13@0.5`, optional `±s`) | error |
 | 6–9 scenes; design prompt says "nothing in his/her hands"; set prompt says "no people"; a speaker is on screen; a two-shot has 2 characters; every location used | warning |
 
 The critique (`text-director-critique.md`) also judges story logic, needless pose changes, impossible effects,
 reverence for sacred figures and that the opening and ending scenes establish the place. Voices: an approved Cast &
 World voice bible always wins over the model's choice; otherwise the plan's voice is used (approved with the plan).
+
+**Models (review 2026-12-01: quality over speed).** Every pass (draft, critique, revision, repair, note) uses the
+patient chain `generateTextPatient`: the strong models (`GEMINI_SCRIPT_MODEL`, 3.8-flash then 3.6-flash) are retried
+round after round on 503/504/timeouts/rate limits with backoff 30 s, 60 s, 120 s… for up to ~10 min; only then (or at
+once when all of them are out of daily quota) flash-lite answers. `director.models` records the model of every pass;
+the dashboard shows it and marks a flash-lite pass.
 
 ## Images (storybook flow, `PlanImage` slots)
 | Slot | Made by | Size |
@@ -44,6 +56,9 @@ World voice bible always wins over the model's choice; otherwise the plan's voic
 | `design:<character>` | text → one figure (reference only) | 768×1024 |
 | `set:<location>` | text → empty set, or **remove** (method B) from an uploaded FULL beat image | 1024×688 |
 | `beat:<beat>` | **method A**: set + design refs + `image_prompt` + figure list → the set with the figures painted in | 1024×688 |
+| `beat:<beat>_to` | a **transform**: an edit of the beat image (refs: `beat:<beat>` + `design:<to>`), `from` replaced by `to` at the same place | 1024×688 |
+
+Kaggle candidates: designs and sets (and remove) **2** each, beats **1** (regenerate only the ones a human rejects).
 
 A beat is exported only when its set and designs are approved. A beat image's worker step is `plan.cutout`
 (cutout.diff against its set → layers). A new design/set image makes the beats that use it stale; a new plan version
@@ -59,6 +74,11 @@ Regenerate (= queue for the next Kaggle export) / Upload / Copy prompt / Approve
 - First appearance in a scene → pop-up (first beat: 0.6 s after the scene starts, staggered 0.45 s; later beats:
   0.3 s into the beat's first line). A later beat with a different image → pose swap at its first line. A character
   absent from every later beat of the scene → exit (0.6 s fade) when that beat starts.
+- Scene `enter`: `popup` or `none` (the first beat's figures are already there, no whoosh). Default: `none` for a
+  scene that returns to an earlier location, else `popup`. Later arrivals in the scene always pop up.
+- `transform {from, to, at}`: at `at` the `from` actor swaps (0.6 s crossfade) to the `to` figure cut from
+  `beat:<beat>_to` (matched at `from`'s position), a flash peaks 0.3 s later on it, plus a whoosh. One actor: from then
+  on `to` answers to that actor in the scene (later beats, effects, `push:<to>`), so there is no exit/pop.
 - Camera: scene start = wide (scene 1 = the top of the set, for the title); `wide` → wide; `two-shot` → the middle
   of the beat's figures at 1.15×; `push:<id>` → that character at 1.3× until the beat's last line ends (drift 0.02).
   The camera framing/timing rules (`docs/STORYBOOK.md` § Camera) apply on top. The last scene ends with a 2.5 s
