@@ -55,7 +55,11 @@ const projectSchema = new mongoose.Schema(
     provenance: { type: Mixed, default: {} },
     render: { keyMoments: { type: [String], default: [] } }, // shots that get the glow + particles (M4)
     motionStyle: { type: String, enum: MOTION_STYLES, default: 'classic' }, // renderer motion: classic (M4) | living_tableau | storybook
-    storybook: { type: Mixed, default: null }, // { planAssetId, importedAt, title, scenes, lines, figures, bundle } set by the worker's storybook.import
+    storybook: { type: Mixed, default: null },
+    // Phase 3: 'classic' (shot plan → storyboard, every project before Phase 3) | 'storybook' (Scene Director → images
+    // v2 → compiled storybook plan). Set to storybook when the first director plan is generated.
+    flow: { type: String, enum: ['classic', 'storybook'], default: 'classic' },
+    director: { type: Mixed, default: null }, // { format, version, plan, checks, critique, model, at, approved, approvedAt, note } // { planAssetId, importedAt, title, scenes, lines, figures, bundle } set by the worker's storybook.import
   },
   { timestamps: true, minimize: false },
 )

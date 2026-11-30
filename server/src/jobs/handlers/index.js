@@ -9,6 +9,8 @@ import { runImageExport, runImageImport } from '../../pipeline/imageExchange.js'
 import { runAudition } from '../../pipeline/voice.js'
 import { runVoiceLine } from '../../pipeline/voiceLines.js'
 import { runVoiceGroup } from '../../pipeline/voiceGroups.js'
+import { runDirector, runDirectorRevise } from '../../pipeline/director.js'
+import { runVoiceAlign, runVoiceRetry, runVoiceSpeaker } from '../../pipeline/voicesV2.js'
 
 export const handlers = {
   'dev.echo': devEcho,
@@ -26,4 +28,9 @@ export const handlers = {
   'voice.audition': (payload, ctx) => runAudition(payload, ctx),
   'voice.line': (payload, ctx) => runVoiceLine(payload, ctx),
   'voice.group': (payload, ctx) => runVoiceGroup(payload, ctx),
+  'director.generate': (payload, ctx) => runDirector(payload, ctx),
+  'director.revise': (payload, ctx) => runDirectorRevise(payload, ctx),
+  'voice.speaker': (payload, ctx) => runVoiceSpeaker(payload, ctx),
+  'voice.align': (payload, ctx) => runVoiceAlign(payload, ctx),
+  'voice.retry': (payload, ctx) => runVoiceRetry(payload, ctx),
 }

@@ -2,9 +2,10 @@
 // Docs checked 2026-11-21 (see docs/DECISIONS.md). SDK retries are disabled so this module owns
 // retry/backoff (honouring RetryInfo.retryDelay) and usage counting.
 import { GoogleGenAI } from '@google/genai'
+import mongoose from 'mongoose'
 import { z } from 'zod'
 import { config } from '../config.js'
-import { addUsage } from '../models/Usage.js'
+import { addUsage, usageToday } from '../models/Usage.js'
 import { ProviderError, codeForStatus, createThrottle, parseGoogleRetryDelay, parseRetryAfter, withRetry } from './http.js'
 
 const PROVIDER = 'gemini'
@@ -251,12 +252,26 @@ export function tts({ text, voice, style, model = config.GEMINI_TTS_MODEL, fetch
   return ttsTurns({ turns: [{ text, style }], voice, model, fetchFn })
 }
 
+/** TTS requests left today under GEMINI_TTS_DAILY_BUDGET (Infinity without a DB connection, e.g. in spikes). */
+export async function ttsBudgetLeft() {
+  if (mongoose.connection.readyState !== 1) return Infinity
+  const used = (await usageToday())?.geminiTtsReq ?? 0
+  return Math.max(0, config.GEMINI_TTS_DAILY_BUDGET - used)
+}
+
+async function ttsBudgetGuard() {
+  if ((await ttsBudgetLeft()) <= 0) {
+    throw new ProviderError(PROVIDER, 'quota_exhausted', `Daily TTS budget spent (${config.GEMINI_TTS_DAILY_BUDGET} requests per day, GEMINI_TTS_DAILY_BUDGET)`, { status: 429 })
+  }
+}
+
 export async function ttsTurns({ turns, voice, speakers, model = config.GEMINI_TTS_MODEL, fetchFn = fetch }) {
   const key = apiKey()
   const payload = ttsPayload({ turns, voice, speakers, model })
   const started = Date.now()
   const body = await withRetry(
     async () => {
+      await ttsBudgetGuard()
       await ttsThrottle()
       let res
       try {

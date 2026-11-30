@@ -6,19 +6,21 @@ import { Character } from '../models/Character.js'
 import { Asset } from '../models/Asset.js'
 import { Prop } from '../models/Prop.js'
 import { Location } from '../models/Location.js'
+import { PlanImage } from '../models/PlanImage.js'
 import { Project } from '../models/Project.js'
 import * as queue from '../jobs/queue.js'
 import { notFound } from '../lib/errors.js'
 import { slotSet, slotValue } from '../lib/slots.js'
 import { parseFrame } from '../lib/poses.js'
 import { sha1, slotDir, slotFileStem, writeProjectFile } from '../lib/assetStore.js'
+import { enqueueBeatCutout, markPlanDependantsStale } from './planImages.js'
 
-const MODELS = { char: Character, prop: Prop, loc: Location }
+const MODELS = { char: Character, prop: Prop, loc: Location, plan: PlanImage }
 
 export async function loadOwner(projectId, parsed) {
   const Model = MODELS[parsed.type]
   const doc = await Model.findOne({ projectId, key: parsed.key }).lean()
-  if (!doc) throw notFound(`${{ char: 'Character', prop: 'Prop', loc: 'Location' }[parsed.type]} "${parsed.key}"`, 'Open Cast & World so the cast is created from the analysis.')
+  if (!doc) throw notFound(`${{ char: 'Character', prop: 'Prop', loc: 'Location', plan: 'Plan image' }[parsed.type]} "${parsed.key}"`, 'Open Cast & World so the cast is created from the analysis.')
   return { Model, doc, value: slotValue(parsed, doc) }
 }
 
@@ -44,6 +46,7 @@ const PLATE_OUTPUTS = { paintAssetId: null, textureAssetId: null, moodPreviews: 
 
 /** Dependants of a changed slot go stale: sheet → every frame with an image; talk_a → talk_b. */
 export async function markDependantsStale(projectId, parsed) {
+  if (parsed.type === 'plan') return markPlanDependantsStale(projectId, parsed)
   if (parsed.type !== 'char') return []
   const ch = await Character.findOne({ projectId, key: parsed.key }).lean()
   const targets = (ch?.poses ?? []).filter((p) => p.assetId && (parsed.part === 'sheet' || (parsed.frame?.endsWith('_a') && p.name === `${parsed.pose}_b`)))
@@ -61,6 +64,7 @@ export async function revokeG3(projectId) {
 /** Enqueue the worker step for a slot whose image changed (sheets need none: they are references only). */
 export async function enqueueWorkerStep(projectId, parsed, doc) {
   if (parsed.part === 'sheet') return null
+  if (parsed.type === 'plan') return parsed.kind === 'beat' ? enqueueBeatCutout(projectId, parsed.key) : null
   const payload = { projectId: String(projectId) }
   if (parsed.type === 'char') return queue.enqueue({ type: 'media.cutout', runner: 'py', projectId, payload: { ...payload, characterId: String(doc._id) } })
   if (parsed.type === 'prop') return queue.enqueue({ type: 'media.cutout', runner: 'py', projectId, payload: { ...payload, propId: String(doc._id) } })

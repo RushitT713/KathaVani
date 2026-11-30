@@ -1,5 +1,6 @@
 // Slot ids address every image the Cast & World stage produces:
 //   char:<key>:sheet · char:<key>:pose:<frame> · prop:<key> · loc:<key>:plate
+// and, in the storybook flow (Phase 3, models/PlanImage.js): design:<char> · set:<location> · beat:<beatId>
 import { parseFrame } from './poses.js'
 import { badRequest } from './errors.js'
 
@@ -9,7 +10,9 @@ const PATTERNS = [
   [new RegExp(`^char:(${KEY}):pose:([a-z]+(?:_[ab])?)$`), (m) => ({ type: 'char', key: m[1], part: 'pose', frame: m[2] })],
   [new RegExp(`^prop:(${KEY})$`), (m) => ({ type: 'prop', key: m[1], part: 'image' })],
   [new RegExp(`^loc:(${KEY}):plate$`), (m) => ({ type: 'loc', key: m[1], part: 'plate' })],
+  [new RegExp(`^(design|set|beat):(${KEY})$`), (m) => ({ type: 'plan', kind: m[1], ref: m[2], key: m[0], part: 'image' })],
 ]
+export const PLAN_KINDS = ['design', 'set', 'beat']
 
 export function parseSlot(slot) {
   for (const [re, build] of PATTERNS) {
@@ -23,7 +26,7 @@ export function parseSlot(slot) {
       return s
     }
   }
-  throw badRequest(`Unknown slot "${slot}"`, 'Slots look like char:<key>:sheet, char:<key>:pose:talk_a, prop:<key> or loc:<key>:plate.')
+  throw badRequest(`Unknown slot "${slot}"`, 'Slots look like char:<key>:sheet, char:<key>:pose:talk_a, prop:<key>, loc:<key>:plate, design:<key>, set:<key> or beat:<id>.')
 }
 
 export const slotId = {
@@ -31,6 +34,7 @@ export const slotId = {
   pose: (key, frame) => `char:${key}:pose:${frame}`,
   prop: (key) => `prop:${key}`,
   plate: (key) => `loc:${key}:plate`,
+  plan: (kind, ref) => `${kind}:${ref}`,
 }
 
 /** The slot sub-document inside its owner doc (character/prop/location), or null for a pose not created yet. */

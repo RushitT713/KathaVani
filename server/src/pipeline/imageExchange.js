@@ -15,6 +15,7 @@ import { loadCast } from './cast.js'
 import { presetFor, resolveRefs } from './images.js'
 import { ingestSlotImages, loadOwner } from './slots.js'
 import { loadProject, stepError } from './common.js'
+import { runPlanExport } from './planExchange.js'
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
 const IMAGE_RE = /\.(png|jpe?g|webp)$/i
@@ -30,8 +31,10 @@ function requireG2(project) {
 }
 
 /** Build the jobs zip for every slot that is waiting for an image and whose references are approved. */
-export async function runImageExport({ projectId, includeGenerated = false, candidates = 2 }, ctx) {
+export async function runImageExport({ projectId, includeGenerated = false, candidates = 2, kinds = null }, ctx) {
   const project = await loadProject(projectId)
+  // storybook flow (Phase 3): design / set / beat / remove jobs for kathavani_images_v2.ipynb
+  if (kinds === 'plan' || project.flow === 'storybook') return runPlanExport({ projectId, includeGenerated, candidates }, ctx)
   requireG2(project)
   const cast = await loadCast(projectId)
   const items = exportItems(deriveManifest(cast).items, { includeGenerated })

@@ -1,0 +1,93 @@
+// Storybook-flow image slots (Phase 3): one PlanImage per character design, location set and beat of the director
+// plan. syncPlanSlots() keeps them in step with the plan (new slots created, changed prompts → stale, slots that left
+// the plan → orphan; nothing deleted). A beat image's worker step is plan.cutout (cutout.diff against its set).
+import { PlanImage } from '../models/PlanImage.js'
+import { Project } from '../models/Project.js'
+import * as queue from '../jobs/queue.js'
+import { slotStatus } from '../lib/slots.js'
+
+export const DESIGN_SIZE = { width: 768, height: 1024 }
+export const SCENE_SIZE = { width: 1024, height: 688 }
+
+/** The slots a director plan needs: [{key, kind, ref, label, prompt, refs, location, width, height}] in plan order. */
+export function planSlots(plan) {
+  const name = new Map(plan.characters.map((c) => [c.id, c.name_en || c.id]))
+  const out = []
+  for (const c of plan.characters) out.push({ key: `design:${c.id}`, kind: 'design', ref: c.id, label: `${c.name_en || c.id} (design)`, prompt: c.design_prompt, refs: [], location: null, ...DESIGN_SIZE })
+  for (const l of plan.locations) out.push({ key: `set:${l.id}`, kind: 'set', ref: l.id, label: `${l.name_en || l.id} (empty set)`, prompt: l.set_prompt, refs: [], location: l.id, ...SCENE_SIZE })
+  for (const s of plan.scenes) {
+    for (const b of s.beats) {
+      if (!b.characters.length) continue
+      const figures = b.characters.map((c) => `${name.get(c.id) ?? c.id} at the ${c.position}, ${c.pose}, facing ${c.facing}`).join('; ')
+      out.push({
+        key: `beat:${b.id}`, kind: 'beat', ref: b.id, label: `${s.id} · ${b.id} (${b.lines.join(', ')})`,
+        prompt: `${b.image_prompt.trim().replace(/\.?$/, '.')} Figures: ${figures}.`,
+        refs: [`set:${s.location}`, ...b.characters.map((c) => `design:${c.id}`)], location: s.location, ...SCENE_SIZE,
+      })
+    }
+  }
+  return out
+}
+
+/** Create/update the plan's slots. A changed prompt or reference list makes an existing image stale. */
+export async function syncPlanSlots(projectId, plan) {
+  const want = planSlots(plan)
+  const have = new Map((await PlanImage.find({ projectId }).lean()).map((d) => [d.key, d]))
+  const changed = []
+  for (const s of want) {
+    const doc = have.get(s.key)
+    if (!doc) {
+      await PlanImage.create({ projectId, ...s })
+      continue
+    }
+    const differs = doc.prompt !== s.prompt || doc.refs.join('|') !== s.refs.join('|')
+    const set = { label: s.label, prompt: s.prompt, refs: s.refs, location: s.location, width: s.width, height: s.height, orphan: false }
+    if (differs && doc.image?.assetId) Object.assign(set, { 'image.stale': true, 'image.approved': false })
+    if (differs) changed.push(s.key)
+    await PlanImage.updateOne({ _id: doc._id }, { $set: set })
+  }
+  const keys = new Set(want.map((s) => s.key))
+  const orphans = [...have.keys()].filter((k) => !keys.has(k))
+  if (orphans.length) await PlanImage.updateMany({ projectId, key: { $in: orphans } }, { $set: { orphan: true } })
+  return { slots: want.length, changed, orphans }
+}
+
+/** A design or set changed: every beat that uses it gets stale (its image was painted from the old reference). */
+export async function markPlanDependantsStale(projectId, parsed) {
+  if (parsed.kind === 'beat') return []
+  const beats = await PlanImage.find({ projectId, kind: 'beat', refs: parsed.key, 'image.assetId': { $ne: null } }, { key: 1 }).lean()
+  if (beats.length) {
+    await PlanImage.updateMany({ _id: { $in: beats.map((b) => b._id) } }, { $set: { 'image.stale': true, 'image.approved': false, ...(parsed.kind === 'set' ? { layers: null } : {}) } })
+  }
+  return beats.map((b) => b.key)
+}
+
+export function enqueueBeatCutout(projectId, slot) {
+  return queue.enqueue({ type: 'plan.cutout', runner: 'py', projectId, payload: { projectId: String(projectId), slot }, maxAttempts: 2 })
+}
+
+/** Slots of the current plan (orphans excluded) with their status. */
+export async function loadPlanImages(projectId, { includeOrphans = false } = {}) {
+  const docs = await PlanImage.find({ projectId, ...(includeOrphans ? {} : { orphan: false }) }).lean()
+  const order = { design: 0, set: 1, beat: 2 }
+  return docs.sort((a, b) => order[a.kind] - order[b.kind] || a.createdAt - b.createdAt).map((d) => ({ ...d, status: slotStatus(d.image) }))
+}
+
+/** Storybook-flow G3 blockers: an approved, current director plan; every slot approved; every beat cut out. */
+export function planG3Blockers(project, images) {
+  const out = []
+  const d = project.director
+  if (!d?.plan) return ['There is no director plan yet.']
+  if (!d.approved) out.push('The director plan is not approved.')
+  if (d.checks?.errors?.length) out.push(`The director plan has ${d.checks.errors.length} error(s).`)
+  for (const s of images.filter((i) => !i.orphan)) {
+    if (s.status !== 'approved') out.push(`${s.label}: ${s.status === 'missing' ? 'no image' : s.status === 'stale' ? 'stale' : 'not approved'}.`)
+    else if (s.kind === 'beat' && !s.layers?.length) out.push(`${s.label}: the figures are not cut out yet.`)
+  }
+  return out
+}
+
+/** Flip a project to the storybook flow (motion style storybook). Classic projects never change by themselves. */
+export async function useStorybookFlow(projectId) {
+  await Project.updateOne({ _id: projectId, flow: { $ne: 'storybook' } }, { $set: { flow: 'storybook', motionStyle: 'storybook' } })
+}

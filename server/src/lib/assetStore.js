@@ -30,7 +30,8 @@ export async function readAsset(assetOrId) {
 export function slotDir(parsed) {
   if (parsed.type === 'char') return ['cast', parsed.key]
   if (parsed.type === 'prop') return ['cast', 'props']
+  if (parsed.type === 'plan') return ['plan', `${parsed.kind}s`]
   return ['plates']
 }
 
-export const slotFileStem = (parsed) => (parsed.type === 'char' ? (parsed.part === 'sheet' ? 'sheet' : parsed.frame) : parsed.key)
+export const slotFileStem = (parsed) => (parsed.type === 'char' ? (parsed.part === 'sheet' ? 'sheet' : parsed.frame) : parsed.type === 'plan' ? parsed.ref : parsed.key)

@@ -3,6 +3,8 @@ import { AppError } from '../lib/errors.js'
 import { screenplayChecks, wordRangeFor } from '../lib/textMetrics.js'
 import { deriveManifest } from '../lib/manifest.js'
 import { g4Blockers } from './storyboard.js'
+import { planG3Blockers } from './planImages.js'
+import { isCurrent } from './final.js'
 
 export const GATES = ['g1', 'g2', 'g3', 'g4', 'g5']
 
@@ -35,6 +37,22 @@ export function g3Blockers(project, cast) {
   return out
 }
 
+/**
+ * Storybook-flow G4 (Phase 3): the compiled plan is newer than the director approval, every line has a current take,
+ * and a 720p preview (the animatic) was rendered from the current compiled plan.
+ * @param {{preview?:object|null, voicesTodo?:number}} state
+ */
+export function storybookG4Blockers(project, { preview = null, voicesTodo = 0 } = {}) {
+  const out = []
+  const sb = project.storybook
+  if (!sb?.compiled) out.push('The storybook plan is not compiled yet.')
+  else if (project.director?.approvedAt && new Date(project.director.approvedAt) > new Date(sb.importedAt)) out.push('The plan was compiled before the director plan was approved: compile again.')
+  if (voicesTodo > 0) out.push(`${voicesTodo} line(s) have no current voice take.`)
+  if (!preview) out.push('There is no 720p preview render yet.')
+  else if (!isCurrent(project, preview)) out.push('The preview is older than the compiled plan: render it again.')
+  return out
+}
+
 /** Throws an AppError if `gate` cannot be approved; returns the Mongo $set otherwise. G3 needs `opts.cast`. */
 export function approveGate(project, gate, opts = {}) {
   if (!GATES.includes(gate)) throw new AppError(404, 'not_found', `Unknown gate ${gate}`, 'Use g1–g5.')
@@ -48,8 +66,11 @@ export function approveGate(project, gate, opts = {}) {
     const { errors } = screenplayChecks(project.screenplay, wordRangeFor(project))
     if (errors.length) throw blocked(errors.join(' '), 'Fix the flagged lines in the editor, then approve.')
   } else if (gate === 'g3') {
-    const blockers = g3Blockers(project, opts.cast ?? {})
+    const blockers = project.flow === 'storybook' ? planG3Blockers(project, opts.planImages ?? []) : g3Blockers(project, opts.cast ?? {})
     if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G3: ${blockers.slice(0, 4).join(' ')}${blockers.length > 4 ? ' …' : ''}`, 'Approve every manifest item in Cast & World (or upload replacements).'), { details: blockers })
+  } else if (gate === 'g4' && project.flow === 'storybook') {
+    const blockers = storybookG4Blockers(project, opts.storybookState ?? {})
+    if (blockers.length) throw Object.assign(blocked(`${blockers.length} item(s) block G4: ${blockers.join(' ')}`, 'Compile the plan, voice every line and render the 720p preview.'), { details: blockers })
   } else if (gate === 'g4') {
     const blockers = g4Blockers(opts.storyboard ?? { lines: [], shots: [] })
     if (!opts.storyboard?.shots?.length) blockers.unshift('There are no shots.')

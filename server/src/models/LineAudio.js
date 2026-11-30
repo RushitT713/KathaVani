@@ -17,6 +17,9 @@ const lineAudioSchema = new mongoose.Schema(
     post: { type: mongoose.Schema.Types.Mixed, default: null }, // {trimStartMs, trimEndMs, lufsIn, lufsOut, peakDb, ms}
     origin: { type: String, enum: ['generated', 'uploaded'], default: 'generated' },
     approved: { type: Boolean, default: false },
+    // voices v2 (Phase 3): alignment cut + checks {flags:[short|long|repeated|missing], ratio, expectSec, cut:{start,end}, retry}
+    checks: { type: mongoose.Schema.Types.Mixed, default: null },
+    retried: { type: Boolean, default: false }, // the one automatic single-line retry was spent
   },
   { timestamps: true, minimize: false },
 )

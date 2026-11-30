@@ -19,7 +19,9 @@ import { Asset } from '../models/Asset.js'
 import { getSettings } from '../models/Settings.js'
 import { Job } from '../models/Job.js'
 import * as queue from '../jobs/queue.js'
-import { approveGate, currentStage, g3Blockers } from '../pipeline/gates.js'
+import { approveGate, currentStage, g3Blockers, storybookG4Blockers } from '../pipeline/gates.js'
+import { loadPlanImages, planG3Blockers } from '../pipeline/planImages.js'
+import { speakerPlan } from '../pipeline/voicesV2.js'
 import { finalState } from '../pipeline/final.js'
 import { loadCast } from '../pipeline/cast.js'
 import { g4Blockers, loadStoryboard } from '../pipeline/storyboard.js'
@@ -159,17 +161,28 @@ projectsRouter.post('/projects/:id/source/cleanup', async (req, res) => {
 })
 
 // ── Gates ────────────────────────────────────────────────────────────────────
+/** Storybook-flow G4 inputs: the latest preview render and the number of lines without a current take. */
+export async function storybookG4State(project) {
+  const preview = await Asset.findOne({ projectId: project._id, role: 'render-preview' }).sort({ createdAt: -1 }).lean()
+  const voicesTodo = (await speakerPlan(project)).reduce((n, s) => n + s.lineIds.length, 0)
+  return { preview, voicesTodo }
+}
+
 projectsRouter.post('/projects/:id/gates/:gate/approve', async (req, res) => {
   const project = await getProject(req.params.id)
-  const cast = req.params.gate === 'g3' ? await loadCast(project._id) : null
-  const storyboard = req.params.gate === 'g4' ? await loadStoryboard(project) : null
+  const sb = project.flow === 'storybook'
+  const cast = req.params.gate === 'g3' && !sb ? await loadCast(project._id) : null
+  const planImages = req.params.gate === 'g3' && sb ? await loadPlanImages(project._id) : null
+  const storyboard = req.params.gate === 'g4' && !sb ? await loadStoryboard(project) : null
+  const storybookState = req.params.gate === 'g4' && sb ? await storybookG4State(project) : null
   const final = req.params.gate === 'g5' ? await finalState(project) : null
   if (req.query.dryRun) {
     // G3/G4 dry run: list what still blocks the gate without approving it.
-    const blockers = req.params.gate === 'g3' ? g3Blockers(project, cast) : req.params.gate === 'g4' ? g4Blockers(storyboard) : req.params.gate === 'g5' ? final.blockers : []
+    const blockers = req.params.gate === 'g3' ? (sb ? planG3Blockers(project, planImages) : g3Blockers(project, cast))
+      : req.params.gate === 'g4' ? (sb ? storybookG4Blockers(project, storybookState) : g4Blockers(storyboard)) : req.params.gate === 'g5' ? final.blockers : []
     return res.json({ gate: req.params.gate, ok: blockers.length === 0, blockers })
   }
-  const set = approveGate(project, req.params.gate, { cast, storyboard, final })
+  const set = approveGate(project, req.params.gate, { cast, storyboard, final, planImages, storybookState })
   const updated = await Project.findByIdAndUpdate(project._id, { $set: set }, { new: true }).lean()
   res.json({ project: toClient(updated) })
 })
