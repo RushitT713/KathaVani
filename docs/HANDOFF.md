@@ -1,0 +1,115 @@
+# Kathavani (કથાવાણી): HANDOFF / pick-up-from-here
+
+Last updated: 30 Nov 2026 (evening). Read this first in any new chat or Claude Code session.
+Companion docs: `docs/ROADMAP-v2.md` (plan + dates), `docs/DECISIONS.md`, `docs/PRD.md`, `CLAUDE.md`, `docs/LORA.md`, `docs/STORYBOOK.md` (being written in Phase 2).
+
+---
+
+## 1. Project in one paragraph
+Kathavani turns any Gujarati story (typed or a photo of a book page) into a 2–4 min voiced, subtitled,
+upload-ready animated video in **Warli** folk art (white paint on a terracotta-red wall). MERN dashboard +
+Python worker. Free tools only (Gemini free tier, Kaggle T4). Humans only approve at 5 gates
+(G1 Source, G2 Screenplay, G3 Cast & World, G4 Storyboard, G5 Final).
+
+- Team: Rushit Trambadia (lead, works with Claude for planning and Claude Code for building) + Kishan Vachhani.
+- B.Tech CE, Marwadi University, Sem 8 Major Project-II (01CE0807).
+- **Review 1 (28 Nov 2026): 45/50.** Reviewers and guide loved the hand-assembled **ભસ્માસુર** video.
+- **Review 2: first week of Feb 2027.** Expectation: fully working, automated pipeline.
+
+## 2. The target (what "done" looks like)
+Every new story should come out like **bhasmasur_v3.mp4** (2:58, 1080p30, −14 LUFS), produced by the
+dashboard with approvals only. Requirements set by Rushit after Review 1:
+1. Bhasmasura-style videos for any story, through the project (same process).
+2. Fully automated dashboard; human work = approvals (plus optional uploads).
+3. Formats: YouTube Shorts/Reels 9:16, 8–12 min episodes, English subtitles.
+4. Better LoRA: scene images with characters in our exact art style.
+5. Every image slot keeps **Upload** so ChatGPT/external images can be used.
+Optional/parked: rigged Warli limbs; AI image-to-video (LTX/Wan) for hero shots.
+
+## 3. The Bhasmasura method (the process to automate)
+1. Screenplay → ~6–9 scenes (each one fixed location), ~22 lines, narrator + 3–5 speakers.
+2. Per scene: **FULL** image (characters painted in the set) + the **same image EMPTY**.
+   Pose changes = more FULL images against the same EMPTY.
+3. **Cut-outs** = |FULL − EMPTY| ∧ white paint → masks → RGBA figures at their painted x, y and scale.
+   Code: `reference/bhasmasur/cutout.py` (threshold d>110, luminance>150, closing 6, min area 4000).
+4. **Voices**: one TTS request per speaker with all their lines (free tier = 10 TTS requests/day),
+   then Gemini text model returns per-line timestamps (`align_voices.py`), cut at real pauses.
+   Watch for: TTS reading a line twice (L17 was), wrong splits (first narrator split was off by a line).
+   Prep: squeeze pauses to 0.45 s, atempo 1.12 narrator / 1.06 others, loudnorm.
+5. **Render** (empty set + figure layers): pop-up hinge reveal with overshoot, breathing + sway,
+   0.3 s pose crossfades, camera pans/push-ins on the speaker (feet kept above subtitle band),
+   rain / sun glow / birds / leaves / stars / glow / flash / ash particles / shake, Gujarati subtitles
+   on a dark gradient band, music bed (sitar-tanpura, −21 dB) + ambience + sfx, 0.7 s xfades, −14 LUFS.
+   Code: `reference/bhasmasur/engine.py, fx.py, movie.py, scenes.py, assemble.py, prep_audio.py`.
+6. Story used: 9 scenes merged into 6 render scenes (kailash_open, tapovan, chase, vaikuntha, forest,
+   kailash_end). Chase = static set + pop-ups only (movement looked bad; Rushit's call).
+
+## 4. Where things are
+| What | Where |
+|---|---|
+| Repo | `D:\kathavani-fyp` → GitHub `RushitT713/KathaVani` (main default; branches feature/living-tableau, landing-polish (merged?), feature/storybook (Phase 2, in progress); a stray `master` branch to check before deleting) |
+| Bhasmasura source images (16) | `D:\bhasmasur\bg\` (s1–s9 full/empty/variants, 1536×1024) |
+| Bhasmasura voices (CORRECT) | `D:\bhasmasur\audio_v3\` (22 per-line WAVs) |
+| ⚠ Old WRONG voice split | `D:\bhasmasur\audio\L*.wav` (do not use; `audio\lines.json` and `_raw_*.wav` are fine) |
+| Final videos | `D:\bhasmasur\bhasmasur_v1/v2/v3.mp4` (v3 = the reviewed one) |
+| Bhasmasura scripts | `D:\bhasmasur\make_voices.py`, `align_voices.py`; full engine in `reference\bhasmasur\` |
+| LoRA | `D:\kathavani-fyp\models\kthwarli-v1\` (final = `kthwarli-v1.safetensors`, step 1500; backup `_000001000`), Kaggle dataset `kathavani-lora-v1` |
+| Kaggle notebooks | `notebooks\kathavani_images_kaggle.ipynb` (slot generation), `kathavani_phase1_scene_pairs.ipynb`, `kathavani_phase1b_new_story.ipynb`, LoRA training notebook |
+| Phase 1 results | `D:\results\phase1_results\` (+ report.json); Phase 1b → `D:\results\phase1b\` |
+| Dataset | `E:\warli-refs-folder` (master), `datasets\warli-v1` (61 imgs, captions with trigger `kthwarli`) |
+| Fonts / audio library | `assets\fonts\NotoSerifGujarati-*.ttf`, `assets\audio\{music,ambience,sfx}`, `assets\sky\` (bird_a/b, cloud, sun) |
+| Review PPT | `docs\documents\*.pptx` (untracked, 53 MB) |
+
+## 5. Stack + key settings
+- client: React 19 + Vite 8 + react-router 7; server: Express 5 + Mongoose; MongoDB local (also the job queue);
+  worker: Python 3.11 (.venv), numpy/Pillow/rembg/scipy (+ opencv-headless in Phase 2); FFmpeg full (libass).
+- Gemini: text fallback chain (3.8-flash → 3.6-flash → 3.5-flash-lite; 503 "high demand" is common),
+  TTS `gemini-3.8-flash-tts` via **Interactions API** (`/v1beta/interactions`, speech_config ARRAY for one voice,
+  speech_metadata annotation for style). TTS free: 10 RPD, resets ~13:30 IST. Keys only in `server\.env`.
+- Voices used: narrator **Sulafat**; Video #1 jackal Puck, crocodile Algenib; Bhasmasura asura Algenib,
+  Shiva Charon, Mohini Kore, Vishnu Schedar; Video #2 plan: Yudhishthira Charon, Bhima Orus, poor man Enceladus.
+- Images: FLUX.2 Klein + LoRA `kthwarli` (trigger word). **Use klein-base-4B, 50 steps, guidance 4.0**
+  (distilled 4-step gave missing/extra arms). T4: **fp16 + `set_attention_backend("_native_efficient")`**,
+  ≤ ~0.7 MP output (1024×688), refs 512 px; bf16 + refs → 20 GB attention → OOM.
+  Training was bf16 (fp16 training → NaN/black). Times: ~3 min text-only image, ~6.5 min removal (B), ~10 min with refs (A).
+- Prompts that work: short (<40 words), gender stated, "nothing in his hands", portrait 768×1024 for characters,
+  style suffix "flat 2D Warli wall painting, white paint only on a terracotta red wall, no shading, no 3D".
+- Composition: art is 3:2, video 16:9 → keep important content in the central band (top/bottom ~8% cropped).
+
+## 6. Phase status (see ROADMAP-v2.md for dates)
+| Phase | Status |
+|---|---|
+| 1 Proof: LoRA scene pairs | ✅ PASSED (30 Nov). Method B (remove figures) 5–7% bg change ≈ ChatGPT (3–5%). Method A (empty set + character refs → full) gives clean figures in our designs; bg drifts 7–13% but irrelevant because the EMPTY set is the master and only figures are taken from A. Text-only set (C) looks great but too orange → colour-correct to #9D1100. Characters came out small → ask for "~50% of image height". |
+| 1b New story from text only | ⏳ Notebook ready (`kathavani_phase1b_new_story.ipynb`), to run on Kaggle. Tests text→character designs (the weak link), text→set, method A beats, 28 vs 50 steps. |
+| 2 Storybook renderer | ⏳ Claude Code building on `feature/storybook` (plan approved 30 Nov): data-driven scene-plan JSON (`kathavani-storybook/1`, docs/STORYBOOK.md), modules in `worker/kv_worker/render/storybook/`, libass subtitles, plan-bundle zip import on Final stage, fixture `worker/fixtures/bhasmasur/plan.json` + `worker/scripts/render_bhasmasur.py` (voices from `audio_v3`). Done when the dashboard re-renders Bhasmasura ≈ v3. |
+| 3 Scene Director + voices | ☐ Gemini writes the storybook plan; batched TTS + auto alignment + checks |
+| 4 LoRA v2 + scene generation | ☐ scene-level dataset (characters inside sets), retrain, identity via refs |
+| 5 Full automation | ☐ Kaggle API "Generate" button; approvals only; Upload kept everywhere |
+| 6 Formats | ☐ English SRT, 9:16 reframe, long episodes |
+
+**Image flow v2 (decided):** character design (text) → approve → empty set per location (text, colour-corrected)
+→ approve → each beat = method A (set + design refs + pose prompt) → cut-outs → approve.
+External upload of a FULL image → method B makes the EMPTY automatically.
+
+## 7. Open items / next actions
+1. Run Phase 1b on Kaggle → review designs (hands, beard, richness), beats (identity kept?), 28 vs 50 steps.
+2. Phase 2: review Claude Code's report (frame grid vs v3, timings, loudness) → test Bhasmasura re-render from the dashboard.
+3. GitHub: check the `master` branch contents before deleting; merge feature/storybook after verification.
+4. Landing page: Chapter 6 videos get YouTube IDs later; Chapter 7 "GUIDE DETAILS GO HERE" still TODO.
+5. Video #2 (ભીમે યુધિષ્ઠિરને પાઠ ભણાવ્યો) is parked at G3/G4 in the old pipeline; redo it later with the v2 flow.
+6. LoRA v2 dataset cleanup list (from earlier review): delete set-12 v1, set-15 v1, scene-14 v1, scene-16 v1 & v2,
+   animal-19-owl v1, human-21 v1, human-24 v1, one archer; rename animal-20-swan → animal-25-duck;
+   regenerate fish (in water) and mouse (more geometric).
+
+## 8. Lessons learned (don't repeat)
+- Verify files actually reached the laptop (a stale copy was once committed instead of the fix).
+- Long single TTS takes can repeat lines or split wrongly → always align + check durations vs text length.
+- Gemini 503s are frequent → keep the model fallback chain everywhere.
+- Kaggle: a crashed session keeps GPU memory full → stop the session before re-running.
+- Notebook with several LoRA files picks the alphabetically last one unless LORA_PICK is set.
+- Classic renderer must keep working; new modes behind a flag; nothing risky right before a review.
+- Honesty with reviewers: label hand-assembled work as "target prototype".
+
+## 9. How to resume in a new chat
+Paste: "Read docs/HANDOFF.md and docs/ROADMAP-v2.md in D:\kathavani-fyp, then tell me where we are."
+(If the chat can reach the laptop, it can read these files directly.)
