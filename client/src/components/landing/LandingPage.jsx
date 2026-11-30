@@ -473,7 +473,7 @@ export default function LandingPage() {
               <p className="label">Chapter ૭ · Colophon</p>
               <h2>We're Rushit<br />and Kishan!</h2>
               <p>Kathavani is our B.Tech Computer Engineering final year project at Marwadi University, Rajkot. Gujarati folk tales are slipping out of print and out of children's lives. We're building a way to give them a screen, a face and a voice.</p>
-              <p className="label">Guide details go here</p>
+              <p className="label">Dr. Prof. Urvashi Joshi</p>
             </div>
             <div className="fig" style={{ aspectRatio: '1000/736', width: 'min(100%, calc(66vh * 1000 / 736))' }}>
               <img src="/Duo.png" alt="Kishan (left) and Rushit (right)" />
