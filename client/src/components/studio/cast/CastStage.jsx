@@ -11,6 +11,8 @@ import { PropCard, LocationCard } from './WorldCards'
 import HeightsPanel from './HeightsPanel'
 import CostBanner from './CostBanner'
 import ImageExchange from './ImageExchange'
+import DirectorStage from '../director/DirectorStage'
+import { useDirectorAction } from '../../../hooks/useDirector'
 
 const TABS = [
   { key: 'shots', label: 'Shot plan' },
@@ -64,8 +66,14 @@ function Budget({ cast }) {
 
 /** Stage 3 — Cast & World: shot plan, characters, props, locations, heights; G3 (PRD §5, FR-13–FR-20). */
 export default function CastStage({ project }) {
+  if (project.flow === 'storybook' && project.gates?.g2?.approved) return <DirectorStage project={project} />
+  return <ClassicCastStage project={project} />
+}
+
+function ClassicCastStage({ project }) {
   const g2 = project.gates?.g2?.approved
   const cast = useCast(project._id, { enabled: Boolean(g2) })
+  const flow = useDirectorAction(project._id)
   const act = useCastAction(project._id)
   const [tab, setTab] = useState(() => localStorage.getItem('kv-cast-tab') ?? 'shots')
   const choose = (k) => {
@@ -90,9 +98,12 @@ export default function CastStage({ project }) {
     return (
       <section className="card empty">
         <p className="gu-title">પાત્રો</p>
-        <p className="muted">Create the characters, props and locations from the story analysis. You can edit every description before any image is made.</p>
-        <button className="btn sm" disabled={act.isPending} onClick={() => act.mutate({ path: '/cast/init' })}>Set up the cast</button>
-        <ErrorNote error={act.error} />
+        <p className="muted">Choose how this story is made. <b>Storybook flow</b> (Phase 3, like ભસ્માસુર): the Scene Director plans scenes and beats, each beat is one painted scene, cut out and animated. <b>Classic</b>: one sheet and pose frames per character, props and plates, composited per shot.</p>
+        <div className="row">
+          <button className="btn sm" disabled={flow.isPending} onClick={() => flow.mutate({ path: '/flow', body: { flow: 'storybook' } })}>Use the storybook flow</button>
+          <button className="btn alt sm" disabled={act.isPending} onClick={() => act.mutate({ path: '/cast/init' })}>Set up the classic cast</button>
+        </div>
+        <ErrorNote error={act.error ?? flow.error} />
       </section>
     )
   }

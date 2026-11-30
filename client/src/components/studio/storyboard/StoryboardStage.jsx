@@ -9,6 +9,7 @@ import { ErrorNote, Loading, StatusChip } from '../common'
 import ShotCard from './ShotCard'
 import ShotDrawer from './ShotDrawer'
 import AnimaticPlayer from './AnimaticPlayer'
+import StorybookPreviewStage from '../director/StorybookPreviewStage'
 
 const time = (d) => new Date(d).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })
 
@@ -73,6 +74,11 @@ function G4Bar({ project, sb }) {
 
 /** Stage 4 — Storyboard: voices, shot durations, key frames, shot drawer, animatic; G4 (PRD §5, FR-21–FR-26). */
 export default function StoryboardStage({ project }) {
+  if (project.flow === 'storybook') return <StorybookPreviewStage project={project} />
+  return <ClassicStoryboardStage project={project} />
+}
+
+function ClassicStoryboardStage({ project }) {
   const g3 = project.gates?.g3?.approved
   const sb = useStoryboard(project._id, { enabled: Boolean(g3) })
   const cast = useCast(project._id, { enabled: Boolean(g3) })

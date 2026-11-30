@@ -25,6 +25,8 @@ export function useJobs(projectId) {
       qc.invalidateQueries({ queryKey: ['g3', projectId] })
       qc.invalidateQueries({ queryKey: ['storyboard', projectId] })
       qc.invalidateQueries({ queryKey: ['g4', projectId] })
+      qc.invalidateQueries({ queryKey: ['director', projectId] })
+      qc.invalidateQueries({ queryKey: ['final', projectId] })
     }
   }, [query.data, projectId, qc])
   return query
