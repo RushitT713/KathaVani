@@ -64,6 +64,7 @@ miscellaneous/warli-refs/kathavani-clips*
 # LoRA dataset (images + captions; rebuilt by scripts/lora/prepare_dataset.py)
 datasets/
 models/
+!server/src/models/
 # ── Push audit (2026-11-26) ──
 # Secrets: every .env at any depth, examples stay tracked
 **/.env
@@ -71,6 +72,7 @@ models/
 # Model weights, datasets, renders
 *.safetensors
 models/
+!server/src/models/
 datasets/
 renders/
 # Generated project media (images/audio/video) under data/ or storage folders
