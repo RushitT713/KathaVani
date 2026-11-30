@@ -146,3 +146,10 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 6. Judge auto-retry → judge result display only
 7. Dissolve transitions → cuts + fades only
 **Never cut:** approval gates, manual upload fallback, character sheet → pose pair consistency flow, cut-out outline/shadow, subtitles, export package.
+
+## v2 Phase 2 — Storybook renderer (ROADMAP-v2) · 30 Nov
+- [x] Scene-plan schema + validation (`docs/STORYBOOK.md`, `storybook/plan.py`) — tests: `test_storybook_plan.py`
+- [x] Timeline, camera keyframes, cutout.diff, frame smoke — tests: `test_storybook_{timeline,camera,cutout,frame}.py`
+- [x] Bhasmasura from data: `worker/scripts/render_bhasmasur.py` → `renders/bhasmasur_storybook.mp4` (177.79 s, −14.1 LUFS, 312 s wall)
+- [x] Motion style "Storybook" on the Final stage + plan bundle import (`storybook.import`, `cutout.diff` jobs)
+- [ ] Rushit: watch `renders/bhasmasur_storybook.mp4` next to v3 and approve the look
