@@ -17,9 +17,10 @@ export function useFinal(id, { enabled = true } = {}) {
 export function useFinalAction(id) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ path, method = 'POST', body }) => api(`/projects/${id}${path}`, { method, body }),
+    mutationFn: ({ path, method = 'POST', body, form }) => api(`/projects/${id}${path}`, { method, body, form }),
     onSuccess: (res) => {
       if (res?.project) qc.setQueryData(projectKey(id), res.project)
+      qc.invalidateQueries({ queryKey: projectKey(id) })
       qc.invalidateQueries({ queryKey: finalKey(id) })
       qc.invalidateQueries({ queryKey: jobsKey(id) })
     },

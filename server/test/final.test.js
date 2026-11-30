@@ -57,3 +57,14 @@ test('a render made in the other motion style is not current and blocks G5', () 
   assert.equal(isCurrent(tableau, { ...fresh, meta: { motionStyle: 'living_tableau' } }), true)
   assert.match(g5Blockers(tableau, fresh, { current: true })[0], /other motion style/)
 })
+
+test('storybook: current = made after the last plan import, in the storybook style; no G4 needed', () => {
+  const importedAt = new Date('2026-12-01T10:00:00Z')
+  const sb = { ...project, gates: { ...project.gates, g4: { approved: false } }, motionStyle: 'storybook', storybook: { planAssetId: 'p1', importedAt } }
+  const after = { _id: 'r2', createdAt: new Date('2026-12-01T11:00:00Z'), meta: { motionStyle: 'storybook' } }
+  assert.equal(isCurrent(sb, after), true)
+  assert.equal(isCurrent(sb, { ...after, createdAt: new Date('2026-12-01T09:00:00Z') }), false)
+  assert.equal(isCurrent(sb, { ...after, meta: {} }), false) // a classic render
+  assert.deepEqual(g5Blockers(sb, after, { current: true }), [])
+  assert.match(g5Blockers({ ...sb, storybook: null }, null, null)[0], /No storybook scene plan/)
+})
