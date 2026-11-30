@@ -210,12 +210,12 @@
    ],
    "camera": [
     {"at": 0, "target": "shiva", "offset": [170, 160], "zoom": 1.5},
-    {"at": "end-2.5", "target": {"x": 768, "y": 560}},
-    {"at": "end", "target": {"x": 768, "y": 560}}
+    {"at": "L22.end+0.5", "target": {"x": 768, "y": 432}, "travel": 2.5},
+    {"at": "end", "target": {"x": 768, "y": 432}}
    ],
    "titles": [
-    {"text": "શક્તિ સાથે સમજ પણ જોઈએ.", "size": 78, "y": 250, "from": "L22.end+0.6", "to": "end", "fadeIn": 1.0, "fadeOut": 0},
-    {"text": "— કથાવાણી —", "size": 44, "y": 420, "from": "L22.end+1.4", "to": "end", "fadeIn": 1.0, "fadeOut": 0}
+    {"text": "શક્તિ સાથે સમજ પણ જોઈએ.", "size": 78, "y": 70, "from": "L22.end+0.6", "to": "end", "fadeIn": 1.0, "fadeOut": 0},
+    {"text": "— કથાવાણી —", "size": 44, "y": 250, "from": "L22.end+1.4", "to": "end", "fadeIn": 1.0, "fadeOut": 0}
    ],
    "ambience": [{"name": "birds-day-2", "from": 0, "to": "end"}]
   }

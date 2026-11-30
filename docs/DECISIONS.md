@@ -458,4 +458,4 @@ Tallest cast member of a location = 32 % of frame height at wide (`WIDE_FRAC`); 
   6. Pop-up overshoot never lifts a figure past the set image's top.
 - **Framing check:** the render report lists every character clipped during a hold (`framing`). The Bhasmasura fixture has zero clips (test). Five fixture keys got an explicit `travel` to keep v3's slow establishing glides.
 - **Trade-off:** in sets where three figures stand across the width (tapovan, forest, chase), most 1.3× pushes become two- or three-shots: a single at 1.3× would halve a neighbour. The pushes are therefore gentler than v3's, but no figure is cut.
-
+- **Titles too (same day):** the end title covered Shiva's head and trishul at 2:52. The render now also lists characters under a title (title ink box measured by libass vs. framed character bboxes). The fixture's end pull-out finishes before the titles (arrives L22.end+0.5, 2.5 s glide, to the top of the set) and the titles moved up into the sky (y 70 / 250).

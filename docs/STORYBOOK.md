@@ -90,7 +90,9 @@ Timing rules:
 
 Every retimed move, widened shot and varied push is a warning in the render report. **Framing check:** the render
 samples every hold every 0.1 s and lists each character whose bbox the frame cuts (`framing` in the report:
-character, scene, from–to, edges); the Bhasmasura fixture has none (`tests/test_storybook_framing.py`).
+character, scene, from–to, edges), and every character that a title's ink box (measured with libass) touches while
+the title shows (`titleOverlaps`). The Bhasmasura fixture has neither (`tests/test_storybook_framing.py`). Put titles
+in the sky and start them after the camera's last move.
 
 ## Paths
 Plan paths are `<root>/<file>`: `images/…` and `voices/…` are the bundle folders (dashboard import) or the folders

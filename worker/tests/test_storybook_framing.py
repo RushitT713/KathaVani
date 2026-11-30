@@ -26,6 +26,7 @@ def test_bhasmasura_fixture_has_no_clipped_characters(tmp_path):
     prep = prepare(plan, roots, ffmpeg="ffmpeg", assets_dir=ROOT_DIR / "assets", work=tmp_path, out_size=(1920, 1080), log=lambda m: None)
     rep = framing_report(prep)
     assert rep["clips"] == [], rep["clips"]
+    assert rep["titles"] == [], rep["titles"]  # no title over a character
     assert not [w for w in rep["warnings"] if "did not settle" in w or "cannot frame" in w]
     for spec in prep["specs"]:
         r = SceneRenderer(spec)

@@ -120,6 +120,16 @@ def draw_band(frame: np.ndarray, n_lines: int, alpha: float) -> None:
     band += (BAND_COLOR - band) * g
 
 
+def title_box(t: dict, sub_width: int) -> tuple[float, float, float, float]:
+    """Ink box (x0, y0, x1, y1 @1920×1080) of a title, from its measured width in the subtitle style."""
+    sz = int(t["size"])
+    fs = sz * LIBASS_SCALE
+    bord = max(3, sz // 14)
+    w = sub_width * fs / (SIZE * LIBASS_SCALE) + 2 * bord
+    top = t["y"] + sz * 0.3
+    return PLAY[0] / 2 - w / 2, top, PLAY[0] / 2 + w / 2, top + fs * 1.05 + bord
+
+
 def ass_doc(subs: list[dict], titles: list[dict]) -> str:
     """subs: events(); titles: [{text, size, y (top @1080), start, end, fadeIn, fadeOut}] (global seconds)."""
     W, H = PLAY

@@ -76,7 +76,13 @@ def prepare(plan: dict, roots: dict, *, ffmpeg: str, assets_dir: Path, work: Pat
     # 4. subtitles
     sub_lines = [(si, lid) for si, s in enumerate(plan["scenes"]) for lid in s["lines"] if plan["lines"][lid]["subtitle"]]
     texts = [plan["lines"][lid]["text"] for _, lid in sub_lines]
-    widths = subtitles.measure(ffmpeg, Path(assets_dir) / "fonts", texts, work)
+    title_list = [(si, t) for si, s in enumerate(plan["scenes"]) for t in s["titles"]]
+    widths = subtitles.measure(ffmpeg, Path(assets_dir) / "fonts", texts + [t["text"] for _, t in title_list], work)
+    widths, title_widths = widths[:len(texts)], widths[len(texts):]
+    title_boxes: list[list] = [[] for _ in plan["scenes"]]
+    for (si, t), w in zip(title_list, title_widths):
+        title_boxes[si].append({"text": t["text"], "from": resolve(t["from"], times[si]), "to": resolve(t["to"], times[si]),
+                                "box": subtitles.title_box(t, w)})
     scene_subs: list[list] = [[] for _ in plan["scenes"]]
     items = []
     for (si, lid), text, w in zip(sub_lines, texts, widths):
@@ -112,7 +118,7 @@ def prepare(plan: dict, roots: dict, *, ffmpeg: str, assets_dir: Path, work: Pat
         if not Path(p).is_file():
             raise FileNotFoundError(f"audio file not found: {p}")
     return {"specs": specs, "times": times, "offsets": offs, "total": total, "durs": durs, "voices": voices, "loops": loops,
-            "sfx": sfx, "music": music, "warnings": warnings, "subtitles": len(items)}
+            "sfx": sfx, "music": music, "warnings": warnings, "subtitles": len(items), "titleBoxes": title_boxes}
 
 
 def _cue_file(c: dict, kind: str, roots: dict) -> Path:
@@ -128,14 +134,41 @@ def _probe_seconds(ffmpeg: str, p: Path) -> float:
 
 
 def framing_report(prep: dict) -> dict:
-    """Clipped characters during camera holds across the plan (global seconds) + the camera warnings."""
-    clips, warns = [], []
+    """Characters clipped by the frame during camera holds, and characters under a title (both in global seconds),
+    + the camera warnings."""
+    clips, under, warns = [], [], []
     for spec, off in zip(prep["specs"], prep["offsets"]):
         r = SceneRenderer(spec)
         sid = spec.plan["scenes"][spec.index]["id"]
         clips += [{**c, "scene": sid, "from": round(off + c["from"], 2), "to": round(off + c["to"], 2)} for c in r.clips]
+        for c in title_overlaps(r, prep.get("titleBoxes", [[]] * len(prep["specs"]))[spec.index]):
+            under.append({**c, "scene": sid, "from": round(off + c["from"], 2), "to": round(off + c["to"], 2)})
         warns += r.warnings
-    return {"clips": clips, "warnings": warns}
+    return {"clips": clips, "titles": under, "warnings": warns}
+
+
+def title_overlaps(r: SceneRenderer, titles: list[dict], step: float = 0.1) -> list[dict]:
+    """[{character, title, from, to}] while a character's bbox (as framed) touches a title's ink box (@1920×1080)."""
+    from .camera import crop
+    PW, PH = subtitles.PLAY
+    out = []
+    for tt in titles:
+        tb = tt["box"]
+        cur: dict[str, dict] = {}
+        n = max(1, int((tt["to"] - tt["from"]) / step))
+        for i in range(n + 1):
+            t = min(tt["from"] + i * step, r.D - 1e-3)
+            x0, y0, cw, ch = crop(r.W, r.H, *r.cam.at(t), PW / PH)
+            for name, f in r.figures.items():
+                b = f.box(t)
+                if not b:
+                    continue
+                fb = ((b[0] - x0) * PW / cw, (b[1] - y0) * PH / ch, (b[2] - x0) * PW / cw, (b[3] - y0) * PH / ch)
+                if fb[0] < tb[2] and fb[2] > tb[0] and fb[1] < tb[3] and fb[3] > tb[1]:
+                    c = cur.setdefault(name, {"character": name, "title": tt["text"], "from": t, "to": t})
+                    c["to"] = t
+        out += cur.values()
+    return out
 
 
 # ---- frames (runs in pool processes) ----
@@ -196,6 +229,8 @@ def render_plan(plan: dict, roots: dict, out: Path, *, ffmpeg: str = "ffmpeg", a
     for c in framing["clips"]:
         log(f"framing: {c['character']} clipped ({'/'.join(c['edges'])}) in {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
     log(f"framing: {len(framing['clips'])} clipped characters during camera holds")
+    for c in framing["titles"]:
+        log(f"framing: title \"{c['title']}\" overlaps {c['character']} in {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
     t_prep = time.time() - t_start
     log(f"prepared in {t_prep:.1f} s; total {prep['total']:.2f} s")
     # frames
@@ -274,7 +309,7 @@ def render_plan(plan: dict, roots: dict, out: Path, *, ffmpeg: str = "ffmpeg", a
         "size": list(size), "fps": fps, "frames": total_frames, "seconds": round(prep["total"], 3), "renderSec": round(time.time() - t_start, 1),
         "prepSec": round(t_prep, 1), "frameSec": round(frame_sec, 1), "procs": procs, "rendererVersion": RENDERER_VERSION,
         "loudness": {"I": float(m["input_i"]), "TP": float(m["input_tp"]), "LRA": float(m["input_lra"])},
-        "subtitles": prep["subtitles"], "warnings": sorted(warns | set(prep["warnings"])), "framing": framing["clips"],
+        "subtitles": prep["subtitles"], "warnings": sorted(warns | set(prep["warnings"])), "framing": framing["clips"], "titleOverlaps": framing["titles"],
         "scenes": [{"id": s.plan["scenes"][s.index]["id"], "start": round(o, 3), "dur": round(s.times.duration, 3),
                     "lines": {k: [round(a, 3), round(b, 3)] for k, (a, b) in s.times.lines.items()}}
                    for s, o in zip(prep["specs"], prep["offsets"])],

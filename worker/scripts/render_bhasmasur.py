@@ -123,6 +123,9 @@ def main() -> None:
     print(f"framing: {len(rep['framing'])} clipped characters during camera holds")
     for c in rep["framing"]:
         print(f"  {c['character']} ({'/'.join(c['edges'])}) {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
+    print(f"titles: {len(rep['titleOverlaps'])} overlaps with a character")
+    for c in rep["titleOverlaps"]:
+        print(f"  {c['title']} over {c['character']} {c['scene']} {c['from']:.1f}-{c['to']:.1f} s")
     if not a.no_grid:
         for p in grid(a.out, a.out.with_name(a.out.stem)):
             print("grid:", p)
