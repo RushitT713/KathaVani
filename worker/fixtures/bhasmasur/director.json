@@ -1,0 +1,134 @@
+{
+ "title_gu": "ભસ્માસુર",
+ "opening_title_gu": "ભસ્માસુર",
+ "moral_gu": "શક્તિ સાથે સમજ પણ જોઈએ.",
+ "characters": [
+  {"id": "shiva", "name_gu": "શિવ", "name_en": "Shiva", "gender": "male", "kind": "deity", "design_prompt": "Lord Shiva as a Warli figure, side profile facing right, matted hair bun with crescent moon, snake around the neck, trishul beside him, nothing in his hands, seated calm.", "voice": "Charon"},
+  {"id": "parvati", "name_gu": "પાર્વતી", "name_en": "Parvati", "gender": "female", "kind": "deity", "design_prompt": "Goddess Parvati as a Warli figure, side profile facing right, hair in a bun, sari with border pattern, bangles, nothing in her hands, seated gracefully.", "voice": "Leda"},
+  {"id": "asura", "name_gu": "ભસ્માસુર", "name_en": "Bhasmasura", "gender": "male", "kind": "other", "design_prompt": "Bhasmasura the demon as a Warli figure, side profile facing right, two curved horns, fierce face, patterned dhoti, nothing in his hands, standing.", "voice": "Algenib"},
+  {"id": "mohini", "name_gu": "મોહિની", "name_en": "Mohini", "gender": "female", "kind": "deity", "design_prompt": "Mohini the enchantress as a Warli figure, side profile facing right, long braid, crown, flared patterned skirt, nothing in her hands, standing elegantly.", "voice": "Kore"},
+  {"id": "vishnu", "name_gu": "વિષ્ણુ", "name_en": "Vishnu", "gender": "male", "kind": "deity", "design_prompt": "Lord Vishnu as a Warli figure, side profile facing right, tall crown, four arms, garland, patterned dhoti, nothing in his hands, standing serene.", "voice": "Schedar"}
+ ],
+ "locations": [
+  {"id": "kailash", "name_en": "Mount Kailash", "set_prompt": "Snowy Mount Kailash peak with a flat rock ledge, triangle frieze border, open lower-middle stage, no people, no animals, peak in the central band."},
+  {"id": "tapovan", "name_en": "Forest of penance", "set_prompt": "Foothills with trees, a trishul planted in the ground and a large flat rock, triangle frieze border, open lower-middle stage, no people, no animals."},
+  {"id": "riverside", "name_en": "River and forest path", "set_prompt": "A winding river between forest and mountains, triangle frieze border, open lower-middle stage, no people, no animals."},
+  {"id": "vaikuntha", "name_en": "Vaikuntha", "set_prompt": "Heavenly Vaikuntha with clouds, stars and a lotus base, triangle frieze border, open middle stage, no people, no animals."},
+  {"id": "forest", "name_en": "Flowering forest glade", "set_prompt": "A forest glade with flowering trees on both sides and an open clearing, triangle frieze border, open lower-middle stage, no people, no animals."}
+ ],
+ "scenes": [
+  {"id": "kailash_open", "location": "kailash", "title_en": "Shiva and Parvati on Kailash", "beats": [
+   {"id": "s1b1", "lines": ["L01"], "characters": [
+     {"id": "shiva", "pose": "seated cross-legged, one palm raised in blessing", "position": "centre-left", "facing": "right"},
+     {"id": "parvati", "pose": "seated beside him, hands in lap", "position": "centre-right", "facing": "left"}],
+    "image_prompt": "Shiva seated cross-legged on the rock ledge with one palm raised, Parvati seated beside him, both large, clear red gap between them, keep the background unchanged.",
+    "effects": [{"type": "sun", "target": ""}, {"type": "birds", "target": ""}, {"type": "glow", "target": "shiva"}], "camera": "push:shiva"}]},
+  {"id": "tapovan", "location": "tapovan", "title_en": "The penance and the boon", "beats": [
+   {"id": "s2b1", "lines": ["L02"], "characters": [
+     {"id": "asura", "pose": "standing on one leg, both arms raised joined above the head", "position": "centre-left", "facing": "right"}],
+    "image_prompt": "Bhasmasura standing on one leg in penance with both arms raised and joined above his head, large, keep the background unchanged.",
+    "effects": [{"type": "rain", "target": ""}], "camera": "wide"},
+   {"id": "s2b2", "lines": ["L03"], "characters": [
+     {"id": "asura", "pose": "standing on one leg, both arms raised joined above the head", "position": "centre-left", "facing": "right"}],
+    "image_prompt": "Bhasmasura standing on one leg in penance with both arms raised and joined above his head, large, keep the background unchanged.",
+    "effects": [], "camera": "push:asura"},
+   {"id": "s2b3", "lines": ["L04"], "characters": [
+     {"id": "asura", "pose": "kneeling, palms joined", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, palm raised in blessing", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Bhasmasura kneeling with palms joined on the left, Shiva seated on the rock blessing him, Parvati seated beside Shiva, all large, clear red gaps, keep the background unchanged.",
+    "effects": [{"type": "glow", "target": "shiva"}], "camera": "wide"},
+   {"id": "s2b4", "lines": ["L05"], "characters": [
+     {"id": "asura", "pose": "kneeling, palms joined", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, palm raised in blessing", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before: Bhasmasura kneeling, Shiva seated blessing, Parvati beside him, keep the background unchanged.",
+    "effects": [], "camera": "push:shiva"},
+   {"id": "s2b5", "lines": ["L06", "L07"], "characters": [
+     {"id": "asura", "pose": "kneeling, palms joined", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, palm raised in blessing", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before: Bhasmasura kneeling, Shiva seated blessing, Parvati beside him, keep the background unchanged.",
+    "effects": [], "camera": "push:asura"},
+   {"id": "s2b6", "lines": ["L08"], "characters": [
+     {"id": "asura", "pose": "kneeling, palms joined", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, palm raised in blessing", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before: Bhasmasura kneeling, Shiva seated blessing, Parvati beside him, keep the background unchanged.",
+    "effects": [{"type": "glow", "target": "shiva"}], "camera": "push:shiva"},
+   {"id": "s2b7", "lines": ["L09"], "characters": [
+     {"id": "asura", "pose": "kneeling, palms joined", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, palm raised in blessing", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before: Bhasmasura kneeling, Shiva seated blessing, Parvati beside him, keep the background unchanged.",
+    "effects": [], "camera": "push:asura"},
+   {"id": "s2b8", "lines": ["L10"], "characters": [
+     {"id": "asura", "pose": "standing, one arm stretched out towards Shiva, threatening", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "seated on the rock, startled", "position": "centre", "facing": "left"},
+     {"id": "parvati", "pose": "seated beside Shiva", "position": "right", "facing": "left"}],
+    "image_prompt": "Bhasmasura standing with one arm stretched towards Shiva's head, threatening; Shiva and Parvati seated on the rock, all large, keep the background unchanged.",
+    "effects": [{"type": "shake", "target": ""}], "camera": "two-shot"}]},
+  {"id": "chase", "location": "riverside", "title_en": "The chase", "beats": [
+   {"id": "s3b1", "lines": ["L11"], "characters": [
+     {"id": "shiva", "pose": "running with the trishul, looking back", "position": "right", "facing": "right"}],
+    "image_prompt": "Shiva running to the right holding his trishul, looking back, large, keep the background unchanged.",
+    "effects": [{"type": "birds", "target": ""}, {"type": "leaves", "target": ""}], "camera": "wide"},
+   {"id": "s3b2", "lines": ["L12"], "characters": [
+     {"id": "asura", "pose": "running, one arm stretched forward", "position": "left", "facing": "right"},
+     {"id": "shiva", "pose": "running with the trishul, looking back", "position": "right", "facing": "right"}],
+    "image_prompt": "Bhasmasura running on the left reaching forward, Shiva running ahead on the right, both large, clear red gap, keep the background unchanged.",
+    "effects": [], "camera": "push:asura"}]},
+  {"id": "vaikuntha", "location": "vaikuntha", "title_en": "Vishnu watches", "beats": [
+   {"id": "s4b1", "lines": ["L13"], "characters": [
+     {"id": "vishnu", "pose": "standing, four arms holding conch, discus, mace and lotus", "position": "centre", "facing": "right"}],
+    "image_prompt": "Vishnu standing in the centre with four arms, large, keep the background unchanged.",
+    "effects": [{"type": "stars", "target": ""}, {"type": "flash", "target": "vishnu"}], "camera": "wide"}]},
+  {"id": "forest", "location": "forest", "title_en": "Mohini's dance", "beats": [
+   {"id": "s5b1", "lines": ["L14"], "characters": [
+     {"id": "asura", "pose": "standing, one hand reaching out, enchanted", "position": "left", "facing": "right"},
+     {"id": "mohini", "pose": "standing, hand on hip", "position": "right", "facing": "left"}],
+    "image_prompt": "Bhasmasura standing enchanted on the left, Mohini standing on the right with a hand on her hip, both large, clear red gap, keep the background unchanged.",
+    "effects": [{"type": "leaves", "target": ""}], "camera": "wide"},
+   {"id": "s5b2", "lines": ["L15"], "characters": [
+     {"id": "asura", "pose": "standing, one hand reaching out, enchanted", "position": "left", "facing": "right"},
+     {"id": "mohini", "pose": "standing, hand on hip", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before, keep the background unchanged.",
+    "effects": [], "camera": "push:asura"},
+   {"id": "s5b3", "lines": ["L16"], "characters": [
+     {"id": "asura", "pose": "standing, one hand reaching out, enchanted", "position": "left", "facing": "right"},
+     {"id": "mohini", "pose": "standing, hand on hip", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before, keep the background unchanged.",
+    "effects": [], "camera": "push:mohini"},
+   {"id": "s5b4", "lines": ["L17"], "characters": [
+     {"id": "asura", "pose": "dancing, arms out, one knee raised", "position": "left", "facing": "right"},
+     {"id": "mohini", "pose": "dancing, arms out, one knee raised", "position": "right", "facing": "left"}],
+    "image_prompt": "Bhasmasura and Mohini dancing the same step, arms out and one knee raised, both large, clear red gap, keep the background unchanged.",
+    "effects": [], "camera": "wide"},
+   {"id": "s5b5", "lines": ["L18"], "characters": [
+     {"id": "asura", "pose": "dancing, one hand placed on his own head", "position": "left", "facing": "right"},
+     {"id": "mohini", "pose": "dancing, one hand placed on her own head", "position": "right", "facing": "left"}],
+    "image_prompt": "Bhasmasura and Mohini each with one hand on their own head mid-dance, both large, clear red gap, keep the background unchanged.",
+    "effects": [{"type": "ash", "target": "asura"}, {"type": "shake", "target": ""}], "camera": "push:asura"},
+   {"id": "s5b6", "lines": ["L19"], "characters": [
+     {"id": "shiva", "pose": "standing with the trishul, relieved", "position": "left", "facing": "right"},
+     {"id": "vishnu", "pose": "standing, four arms, blessing", "position": "right", "facing": "left"}],
+    "image_prompt": "Shiva standing on the left with his trishul, Vishnu standing on the right with four arms, both large, clear red gap, keep the background unchanged.",
+    "effects": [{"type": "flash", "target": "vishnu"}, {"type": "glow", "target": "shiva"}], "camera": "wide"},
+   {"id": "s5b7", "lines": ["L20"], "characters": [
+     {"id": "shiva", "pose": "standing with the trishul, relieved", "position": "left", "facing": "right"},
+     {"id": "vishnu", "pose": "standing, four arms, blessing", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before, keep the background unchanged.",
+    "effects": [], "camera": "push:shiva"},
+   {"id": "s5b8", "lines": ["L21"], "characters": [
+     {"id": "shiva", "pose": "standing with the trishul, relieved", "position": "left", "facing": "right"},
+     {"id": "vishnu", "pose": "standing, four arms, blessing", "position": "right", "facing": "left"}],
+    "image_prompt": "Same as before, keep the background unchanged.",
+    "effects": [], "camera": "push:vishnu"}]},
+  {"id": "kailash_end", "location": "kailash", "title_en": "Back on Kailash", "beats": [
+   {"id": "s6b1", "lines": ["L22"], "characters": [
+     {"id": "shiva", "pose": "seated cross-legged, one palm raised in blessing", "position": "centre-left", "facing": "right"},
+     {"id": "parvati", "pose": "seated beside him, hands in lap", "position": "centre-right", "facing": "left"}],
+    "image_prompt": "Shiva and Parvati seated on the rock ledge, as at the start, keep the background unchanged.",
+    "effects": [{"type": "sun", "target": ""}, {"type": "birds", "target": ""}], "camera": "wide"}]}
+ ]
+}

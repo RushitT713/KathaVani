@@ -1,0 +1,188 @@
+{
+ "title": "ભસ્માસુર",
+ "speakers": [
+  {
+   "id": "narrator",
+   "characterKey": "narrator"
+  },
+  {
+   "id": "asura",
+   "characterKey": "asura"
+  },
+  {
+   "id": "shiva",
+   "characterKey": "shiva"
+  },
+  {
+   "id": "mohini",
+   "characterKey": "mohini"
+  },
+  {
+   "id": "vishnu",
+   "characterKey": "vishnu"
+  }
+ ],
+ "beats": [
+  {
+   "id": "b1",
+   "summary": "Bhasmasura (reference)",
+   "lines": [
+    {
+     "id": "L01",
+     "speakerId": "narrator",
+     "text": "ઘણા સમય પહેલાંની વાત છે. હિમાલયના ઊંચા પર્વતો વચ્ચે, કૈલાસ પર ભગવાન શિવ અને માતા પાર્વતી રહેતાં હતાં.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L02",
+     "speakerId": "narrator",
+     "text": "એ જ પર્વતોની તળેટીમાં ભસ્માસુર નામનો એક અસુર કઠોર તપ કરી રહ્યો હતો. વરસાદ આવે કે તડકો પડે, તે એક પગે ઊભો રહીને શિવનું નામ જપતો રહ્યો.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L03",
+     "speakerId": "asura",
+     "text": "ૐ નમઃ શિવાય… હે મહાદેવ, મને દર્શન આપો!",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L04",
+     "speakerId": "narrator",
+     "text": "વર્ષોના તપથી ભોળાનાથ પ્રસન્ન થયા અને તેની સામે પ્રગટ થયા.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L05",
+     "speakerId": "shiva",
+     "text": "વત્સ, હું તારા તપથી પ્રસન્ન છું. માગ, શું વરદાન જોઈએ છે?",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L06",
+     "speakerId": "asura",
+     "text": "પ્રભુ, મને એવું વરદાન આપો કે હું જેના માથા પર હાથ મૂકું, તે તરત જ બળીને ભસ્મ થઈ જાય!",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L07",
+     "speakerId": "narrator",
+     "text": "ભોળાનાથ તો ભોળા. કશું વિચાર્યા વગર બોલ્યા—",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L08",
+     "speakerId": "shiva",
+     "text": "તથાસ્તુ!",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L09",
+     "speakerId": "narrator",
+     "text": "પણ વરદાન મળતાં જ અસુરની આંખોમાં લોભ ચમક્યો.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L10",
+     "speakerId": "asura",
+     "text": "હા હા હા! પહેલાં આ વરદાન તમારા પર જ અજમાવી જોઉં!",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L11",
+     "speakerId": "narrator",
+     "text": "ભગવાન શિવ ત્યાંથી નીકળી પડ્યા. પર્વતો, નદીઓ અને જંગલો પાર કરતા તે દોડતા રહ્યા, અને ભસ્માસુર તેમની પાછળ પાછળ.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L12",
+     "speakerId": "asura",
+     "text": "ક્યાં સુધી ભાગશો, મહાદેવ?",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L13",
+     "speakerId": "narrator",
+     "text": "આ બધું વૈકુંઠમાંથી ભગવાન વિષ્ણુ જોઈ રહ્યા હતા. શિવની મદદ કરવા તેમણે એક સુંદર મોહિનીનું રૂપ લીધું.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L14",
+     "speakerId": "narrator",
+     "text": "જંગલમાં મોહિનીને જોતાં જ ભસ્માસુર શિવને ભૂલી ગયો.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L15",
+     "speakerId": "asura",
+     "text": "હે સુંદરી, તું કોણ છે? મારી સાથે લગ્ન કરીશ?",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L16",
+     "speakerId": "mohini",
+     "text": "જરૂર કરીશ… પણ પહેલાં તારે મારી જેમ જ નૃત્ય કરવું પડશે.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L17",
+     "speakerId": "narrator",
+     "text": "મોહિની નાચવા લાગી, અને ભસ્માસુર તેની નકલ કરવા લાગ્યો. તાલે તાલે, પગલે પગલે… ત્યાં જ મોહિનીએ ધીમેથી પોતાનો હાથ પોતાના માથા પર મૂક્યો. નૃત્યમાં મગ્ન ભસ્માસુરે પણ એવું જ કર્યું—",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L18",
+     "speakerId": "narrator",
+     "text": "અને ક્ષણભરમાં તે પોતે જ બળીને ભસ્મ થઈ ગયો!",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L19",
+     "speakerId": "narrator",
+     "text": "મોહિનીના સ્થાને ભગવાન વિષ્ણુ પ્રગટ થયા, અને ભગવાન શિવે રાહતનો શ્વાસ લીધો.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L20",
+     "speakerId": "shiva",
+     "text": "આભાર, નારાયણ.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L21",
+     "speakerId": "vishnu",
+     "text": "મહાદેવ, જે શક્તિ ખોટા હેતુ માટે માગવામાં આવે, તે અંતે પોતાનો જ નાશ કરે છે.",
+     "emotion": "neutral",
+     "direction": ""
+    },
+    {
+     "id": "L22",
+     "speakerId": "narrator",
+     "text": "શક્તિ સાથે સમજ પણ જોઈએ.",
+     "emotion": "neutral",
+     "direction": ""
+    }
+   ]
+  }
+ ],
+ "inventions": []
+}
