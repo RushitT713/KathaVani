@@ -58,6 +58,8 @@ export async function markPlanDependantsStale(projectId, parsed) {
   const beats = await PlanImage.find({ projectId, kind: 'beat', refs: parsed.key, 'image.assetId': { $ne: null } }, { key: 1 }).lean()
   if (beats.length) {
     await PlanImage.updateMany({ _id: { $in: beats.map((b) => b._id) } }, { $set: { 'image.stale': true, 'image.approved': false, ...(parsed.kind === 'set' ? { layers: null } : {}) } })
+    // the figures are cut out against the set: a new set means new cut-outs
+    if (parsed.kind === 'set') for (const b of beats) await enqueueBeatCutout(projectId, b.key)
   }
   return beats.map((b) => b.key)
 }
