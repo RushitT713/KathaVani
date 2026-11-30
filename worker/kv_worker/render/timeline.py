@@ -27,6 +27,7 @@ class Line:
     dur: float
     rms: list[float]
     audio: str | None  # storage-relative path of the processed WAV
+    emotion: str = ""  # the screenplay line's emotion (living tableau key poses)
 
 
 @dataclass
@@ -84,18 +85,22 @@ def build_timeline(shots: list[dict], lines: dict[str, dict], audio: dict[str, d
             ld = float(a.get("durationSec") or 0)
             ln = lines.get(lid) or {}
             span.lines.append(Line(id=lid, target=ln.get("target") or ln.get("speakerId") or "narrator", text=ln.get("text") or "",
-                                   start=round(t + at, 3), dur=ld, rms=list(a.get("rms") or []), audio=a.get("path")))
+                                   start=round(t + at, 3), dur=ld, rms=list(a.get("rms") or []), audio=a.get("path"),
+                                   emotion=ln.get("emotion") or ""))
             at += ld
         spans.append(span)
         t += dur
     return Timeline(title=title or {}, shots=spans, total=round(t + end_sec, 3))
 
 
-def load_timeline(db, project_id) -> Timeline:
-    """Read the project's current shots, screenplay lines and line audio from Mongo."""
+def load_timeline(db, project_id, *, shot_ids: list[str] | None = None, title_sec: float = TITLE_SEC, end_sec: float = END_SEC) -> Timeline:
+    """Read the project's current shots, screenplay lines and line audio from Mongo. `shot_ids` keeps only those
+    shots (in storyboard order): a test excerpt."""
     pid = ObjectId(str(project_id))
     project = db["projects"].find_one({"_id": pid}) or {}
     shots = list(db["shots"].find({"projectId": pid, "archived": False}).sort("order", 1))
+    if shot_ids is not None:
+        shots = [s for s in shots if s.get("shotId") in set(shot_ids)]
     sp_doc = project.get("screenplay") or {}
     # same rule as server lib/lineVoice.js speakerVoices: speakerId → 'narrator' | characterKey
     targets = {s.get("id"): ("narrator" if s.get("characterKey") == "narrator" or s.get("id") == "narrator" else s.get("characterKey"))
@@ -104,10 +109,10 @@ def load_timeline(db, project_id) -> Timeline:
     for b in sp_doc.get("beats", []):
         for ln in b.get("lines", []):
             sp = ln.get("speakerId") or "narrator"
-            lines[ln["id"]] = {"speakerId": sp, "target": targets.get(sp) or sp, "text": ln.get("text") or ""}
+            lines[ln["id"]] = {"speakerId": sp, "target": targets.get(sp) or sp, "text": ln.get("text") or "", "emotion": ln.get("emotion") or ""}
     audio = {}
     for la in db["lineaudios"].find({"projectId": pid, "assetId": {"$ne": None}}):
         asset = db["assets"].find_one({"_id": la["assetId"]}, {"path": 1}) or {}
         audio[la["lineId"]] = {"durationSec": la.get("durationSec"), "rms": la.get("rms") or [], "path": asset.get("path")}
     km = ((project.get("render") or {}).get("keyMoments")) or []
-    return build_timeline(shots, lines, audio, title=project.get("title") or {}, key_moments=km)
+    return build_timeline(shots, lines, audio, title=project.get("title") or {}, key_moments=km, title_sec=title_sec, end_sec=end_sec)

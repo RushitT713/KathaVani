@@ -6,6 +6,7 @@ const Mixed = mongoose.Schema.Types.Mixed
 const gate = { approved: { type: Boolean, default: false }, at: { type: Date, default: null } }
 
 export const STALE_KEYS = ['analysis', 'treatments', 'screenplay', 'shotplan', 'cast', 'storyboard', 'final']
+export const MOTION_STYLES = ['classic', 'living_tableau', 'storybook'] // renderer motion styles (worker render.MOTION_STYLES)
 
 const changeSchema = new mongoose.Schema({ before: String, after: String, reason: String, reverted: { type: Boolean, default: false } }, { _id: false })
 const pageSchema = new mongoose.Schema(
@@ -53,6 +54,8 @@ const projectSchema = new mongoose.Schema(
     shotplan: { type: Mixed, default: null }, // { planId, model, at, checks: {errors, warnings, fixes} }
     provenance: { type: Mixed, default: {} },
     render: { keyMoments: { type: [String], default: [] } }, // shots that get the glow + particles (M4)
+    motionStyle: { type: String, enum: MOTION_STYLES, default: 'classic' }, // renderer motion: classic (M4) | living_tableau | storybook
+    storybook: { type: Mixed, default: null }, // { planAssetId, importedAt, title, scenes, lines, figures, bundle } set by the worker's storybook.import
   },
   { timestamps: true, minimize: false },
 )

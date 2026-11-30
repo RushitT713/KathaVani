@@ -8,12 +8,29 @@ const ACTIVE = ['queued', 'running']
 
 export const latest = (projectId, role) => Asset.findOne({ projectId, role }).sort({ createdAt: -1 }).lean()
 
-/** A render is current when it was made after the storyboard (G4) was last approved. */
-export const isCurrent = (project, asset) => Boolean(asset && project.gates?.g4?.approved && project.gates.g4.at && new Date(asset.createdAt) >= new Date(project.gates.g4.at))
+export const motionStyleOf = (x) => x?.motionStyle ?? 'classic'
+
+/** The render was made in the project's current motion style (renders before the setting existed are classic). */
+export const sameStyle = (project, asset) => motionStyleOf(asset?.meta) === motionStyleOf(project)
+
+export const isStorybook = (project) => motionStyleOf(project) === 'storybook'
+
+/** A render is current when it was made, in the project's motion style, after the storyboard (G4) was last approved;
+ * in the storybook style, after the scene plan was last imported (storybook renders don't use the storyboard). */
+export const isCurrent = (project, asset) => {
+  if (!asset || !sameStyle(project, asset)) return false
+  const since = isStorybook(project) ? project.storybook?.importedAt : (project.gates?.g4?.approved && project.gates.g4.at)
+  return Boolean(since && new Date(asset.createdAt) >= new Date(since))
+}
+
+const storybookView = (project) => project.storybook && {
+  planAssetId: project.storybook.planAssetId, importedAt: project.storybook.importedAt, title: project.storybook.title ?? '',
+  scenes: project.storybook.scenes ?? 0, lines: project.storybook.lines ?? 0, figures: project.storybook.figures ?? 0,
+}
 
 const renderView = (project, a) => a && {
   assetId: a._id, url: assetUrl(a), createdAt: a.createdAt, current: isCurrent(project, a),
-  seconds: a.meta?.seconds, renderSec: a.meta?.renderSec, frames: a.meta?.frames, size: a.meta?.size,
+  motionStyle: motionStyleOf(a.meta), seconds: a.meta?.seconds, renderSec: a.meta?.renderSec, frames: a.meta?.frames, size: a.meta?.size,
   loudness: a.meta?.loudness?.delivered ?? a.meta?.loudness?.after ?? null, warnings: a.meta?.warnings ?? [], chapters: a.meta?.chapters ?? [],
   srtUrl: a.meta?.srt ? `/api/files/storage/${a.meta.srt}` : null,
 }
@@ -26,8 +43,8 @@ const jobView = (j) => j && {
 export async function finalState(project) {
   const [preview, final, exportVideo, jobs, lastFailed] = await Promise.all([
     latest(project._id, 'render-preview'), latest(project._id, 'render-final'), latest(project._id, 'export-video'),
-    Job.find({ projectId: project._id, type: { $in: ['media.render', 'media.export'] }, status: { $in: ACTIVE } }).sort({ createdAt: 1 }).lean(),
-    Job.findOne({ projectId: project._id, type: { $in: ['media.render', 'media.export'] }, status: 'failed' }).sort({ updatedAt: -1 }).lean(),
+    Job.find({ projectId: project._id, type: { $in: ['media.render', 'media.export', 'storybook.import'] }, status: { $in: ACTIVE } }).sort({ createdAt: 1 }).lean(),
+    Job.findOne({ projectId: project._id, type: { $in: ['media.render', 'media.export', 'storybook.import'] }, status: 'failed' }).sort({ updatedAt: -1 }).lean(),
   ])
   let exported = null
   if (exportVideo) {
@@ -45,15 +62,20 @@ export async function finalState(project) {
     renders: { preview: renderView(project, preview), final: renderView(project, final) },
     export: exported, jobs: jobs.map(jobView), lastFailed: jobView(lastFailed), blockers,
     youtube: youtubeText(project, final?.meta?.chapters ?? preview?.meta?.chapters ?? []),
+    motionStyle: motionStyleOf(project),
+    storybook: storybookView(project) ?? null,
   }
 }
 
 /** G5 (PRD §5): a current final 1080p render, exported (video, subtitles, thumbnail, youtube.txt). */
 export function g5Blockers(project, final, exported) {
   const out = []
-  if (!project.gates?.g4?.approved) out.push('The storyboard (G4) is not approved.')
+  if (isStorybook(project)) {
+    if (!project.storybook?.planAssetId) out.push('No storybook scene plan is imported.')
+  } else if (!project.gates?.g4?.approved) out.push('The storyboard (G4) is not approved.')
   if (!final) out.push('There is no final 1080p render yet.')
-  else if (!isCurrent(project, final)) out.push('The final render is older than the storyboard approval: render again.')
+  else if (!sameStyle(project, final)) out.push('The final render uses the other motion style: render again.')
+  else if (!isCurrent(project, final)) out.push(isStorybook(project) ? 'The final render is older than the imported scene plan: render again.' : 'The final render is older than the storyboard approval: render again.')
   if (!exported) out.push('The export package has not been made.')
   else if (!exported.current) out.push('The export package is from an older render: export again.')
   return out

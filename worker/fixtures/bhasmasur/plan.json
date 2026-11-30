@@ -1,0 +1,223 @@
+{
+ "version": "kathavani-storybook/1",
+ "title": "ભસ્માસુર",
+ "fps": 30,
+ "xfade": 0.7,
+ "voice": {"maxGap": 0.45, "lufs": -16, "tempo": {"narrator": 1.12, "*": 1.06}},
+ "music": {"file": "assets/audio/music/indian-music-with-sitar-tanpura-and-sarangi.mp3", "gainDb": -21, "fade": 2.5},
+ "lines": {
+  "L01": {"speaker": "narrator", "audio": "voices/L01_narrator.wav"},
+  "L02": {"speaker": "narrator", "audio": "voices/L02_narrator.wav"},
+  "L03": {"speaker": "asura", "audio": "voices/L03_asura.wav"},
+  "L04": {"speaker": "narrator", "audio": "voices/L04_narrator.wav"},
+  "L05": {"speaker": "shiva", "audio": "voices/L05_shiva.wav"},
+  "L06": {"speaker": "asura", "audio": "voices/L06_asura.wav"},
+  "L07": {"speaker": "narrator", "audio": "voices/L07_narrator.wav"},
+  "L08": {"speaker": "shiva", "audio": "voices/L08_shiva.wav"},
+  "L09": {"speaker": "narrator", "audio": "voices/L09_narrator.wav"},
+  "L10": {"speaker": "asura", "audio": "voices/L10_asura.wav"},
+  "L11": {"speaker": "narrator", "audio": "voices/L11_narrator.wav"},
+  "L12": {"speaker": "asura", "audio": "voices/L12_asura.wav"},
+  "L13": {"speaker": "narrator", "audio": "voices/L13_narrator.wav"},
+  "L14": {"speaker": "narrator", "audio": "voices/L14_narrator.wav"},
+  "L15": {"speaker": "asura", "audio": "voices/L15_asura.wav"},
+  "L16": {"speaker": "mohini", "audio": "voices/L16_mohini.wav"},
+  "L17": {"speaker": "narrator", "audio": "voices/L17_narrator.wav"},
+  "L18": {"speaker": "narrator", "audio": "voices/L18_narrator.wav"},
+  "L19": {"speaker": "narrator", "audio": "voices/L19_narrator.wav"},
+  "L20": {"speaker": "shiva", "audio": "voices/L20_shiva.wav"},
+  "L21": {"speaker": "vishnu", "audio": "voices/L21_vishnu.wav"},
+  "L22": {"speaker": "narrator", "audio": "voices/L22_narrator.wav", "subtitle": false}
+ },
+ "scenes": [
+  {
+   "id": "kailash_open",
+   "location": "images/s1_empty.png",
+   "lead": 4.2, "tail": 1.0,
+   "lines": ["L01"],
+   "cast": {
+    "shiva": {"image": {"cut": "images/s1_full.png", "index": 0}, "enter": "popup", "at": "L01@0.45", "phase": 0.5},
+    "parvati": {"image": {"cut": "images/s1_full.png", "index": 1}, "enter": "popup", "at": "L01@0.45+0.4", "phase": 2.0}
+   },
+   "effects": [
+    {"type": "birds", "flock": [[-100, 170, 60, 0], [-180, 210, 64, 1.1], [-40, 140, 58, 2.0]], "h": 30},
+    {"type": "sun", "x": 768, "y": 120, "r": 220, "strength": 0.25, "wobble": 0.1, "speed": 0.8, "rise": 0},
+    {"type": "glow", "target": "shiva", "offset": [170, 150], "at": "L01@0.45+0.3", "width": 1.5, "r": 240, "strength": 0.7}
+   ],
+   "camera": [
+    {"at": 0, "target": {"x": 768, "y": 430}},
+    {"at": 3.6, "target": {"x": 768, "y": 520}, "travel": 3.6},
+    {"at": "L01@0.45-0.8", "target": "wide"},
+    {"at": "L01@0.45+1.2", "target": "shiva", "offset": [170, 160], "zoom": 1.6, "until": "end", "drift": 0.08}
+   ],
+   "titles": [
+    {"text": "ભસ્માસુર", "size": 150, "y": 300, "from": 0.5, "to": 3.9, "fadeIn": 1.0, "fadeOut": 0.7},
+    {"text": "કથાવાણી", "size": 46, "y": 520, "from": 1.2, "to": 3.9, "fadeIn": 1.0, "fadeOut": 0.7}
+   ],
+   "ambience": [{"name": "birds-day-2", "from": 0, "to": "end"}],
+   "sfx": [{"name": "whoosh-2", "at": "L01@0.45-0.2"}]
+  },
+  {
+   "id": "tapovan",
+   "location": "images/s3_empty.png",
+   "lead": 1.4,
+   "lines": ["L02", "L03", "L04", "L05", "L06", "L07", "L08", "L09", "L10"],
+   "extra": {"L04": 0.4, "L08": 0.3, "L10": 0.2},
+   "cast": {
+    "shiva": {"image": {"cut": "images/s3_full.png", "index": 1}, "enter": "popup", "at": "L04+1.6", "phase": 1.1, "pop": 0.9},
+    "parvati": {"image": {"cut": "images/s3_full.png", "index": 2}, "enter": "popup", "at": "L04+2.05", "phase": 2.6},
+    "asura": {"image": {"cut": "images/s2_full.png", "index": 0}, "enter": "popup", "at": 0.6, "phase": 0.4}
+   },
+   "swaps": [
+    {"character": "asura", "image": {"cut": "images/s3_full.png", "index": 0}, "at": "L04+0.5"},
+    {"character": "asura", "image": {"cut": "images/s4_threat.png", "index": 0}, "at": "L10-0.1"}
+   ],
+   "effects": [
+    {"type": "sun", "x": 768, "y": 120, "r": 260, "strength": 0.35, "from": "L02@0.55-1", "rise": 2.0},
+    {"type": "birds", "from": "L02@0.55", "flock": [[-120, 120, 70, 0], [-200, 160, 74, 1.3], [-60, 90, 66, 2.1]]},
+    {"type": "glow", "target": "shiva", "at": "L04+1.8", "width": 1.4, "r": 330, "strength": 0.9},
+    {"type": "glow", "target": "shiva", "at": "L08+0.4", "width": 0.9, "r": 330, "strength": 0.8},
+    {"type": "rain", "from": 0.2, "to": "L02@0.55", "fade": 1.5},
+    {"type": "shake", "at": "L10", "dur": 0.6, "amp": [6, 5], "freq": [41, 37]}
+   ],
+   "camera": [
+    {"at": 0, "target": "wide"},
+    {"at": "L02.end-1", "target": {"x": 720, "y": 600}, "zoom": 1.06, "travel": 6},
+    {"at": "L03+0.2", "target": "asura", "offset": [104, 320], "zoom": 1.35, "until": "L03.end", "drift": 0.03},
+    {"at": "L04+0.8", "target": "wide", "until": "L04.end", "drift": 0},
+    {"at": "L05+0.6", "target": "shiva", "offset": [140, 230], "zoom": 1.32, "until": "L05.end", "drift": 0.02},
+    {"at": "L06+0.6", "target": "asura", "offset": [200, 206], "zoom": 1.3, "until": "L06.end", "drift": 0.03},
+    {"at": "L07+0.8", "target": {"x": 768, "y": 600}, "zoom": 1.04},
+    {"at": "L08+0.1", "target": "shiva", "offset": [140, 210], "zoom": 1.5, "until": "L08.end+0.4", "drift": 0},
+    {"at": "L09+0.6", "target": "asura", "offset": [210, 206], "zoom": 1.35, "until": "L09.end", "drift": 0.03},
+    {"at": "L10+0.4", "target": {"x": 640, "y": 600}, "zoom": 1.06},
+    {"at": "end", "target": {"x": 660, "y": 600}, "zoom": 1.1}
+   ],
+   "ambience": [
+    {"name": "rain", "from": 0, "to": "L02@0.55+1"},
+    {"name": "birds-day-2", "from": "L02@0.55", "to": "end"}
+   ],
+   "sfx": [{"name": "whoosh-2", "at": "L04+1.4"}, {"name": "thud", "at": "L10"}]
+  },
+  {
+   "id": "chase",
+   "location": "images/s5_empty.png",
+   "lead": 1.8, "tail": 1.4,
+   "lines": ["L11", "L12"],
+   "cast": {
+    "shiva": {"image": {"cut": "images/s5_full.png", "index": 1}, "enter": "popup", "at": 0.6, "phase": 1.0},
+    "asura": {"image": {"cut": "images/s5_full.png", "index": 0}, "enter": "popup", "at": "L11@0.55", "phase": 0.2}
+   },
+   "effects": [
+    {"type": "birds", "flock": [[1600, 140, -70, 0], [1700, 180, -76, 1.0]]},
+    {"type": "leaves", "count": 14, "region": [1000, 120, 1536, 380], "seed": 7, "wind": -18}
+   ],
+   "camera": [
+    {"at": 0, "target": {"x": 980, "y": 600}, "zoom": 1.08},
+    {"at": "L11@0.55-0.6", "target": {"x": 1000, "y": 600}, "zoom": 1.1, "travel": 4},
+    {"at": "L11@0.55+0.8", "target": "wide"},
+    {"at": "L12-0.2", "target": {"x": 768, "y": 600}, "zoom": 1.02},
+    {"at": "L12+0.6", "target": "asura", "offset": [280, 170], "zoom": 1.28, "until": "end", "drift": 0.02}
+   ],
+   "ambience": [{"name": "wind", "from": 0, "to": "end"}],
+   "sfx": [{"name": "whoosh-2", "at": 0.4}, {"name": "whoosh-2", "at": "L11@0.55-0.2"}]
+  },
+  {
+   "id": "vaikuntha",
+   "location": "images/s6_empty.png",
+   "lead": 1.6, "tail": 2.2,
+   "lines": ["L13"],
+   "cast": {
+    "vishnu": {"image": {"cut": "images/s6_full.png", "index": 0}, "enter": "popup", "at": 0.7, "phase": 0.8, "pop": 0.9, "xfade": 0.6}
+   },
+   "swaps": [{"character": "vishnu", "image": {"cut": "images/s6_mohini.png", "index": 0}, "at": "L13.end-1.2"}],
+   "effects": [
+    {"type": "stars", "count": 22, "region": [0, 0, 1536, 600], "seed": 3, "r": 14, "strength": 0.6},
+    {"type": "glow", "x": 746, "y": 420, "from": 0, "r": 420, "strength": 0.35, "wobble": 0.1, "speed": 1.4},
+    {"type": "flash", "x": 746, "y": 430, "at": "L13.end-0.9", "width": 0.7, "r": 700, "strength": 1.0}
+   ],
+   "camera": [
+    {"at": 0, "target": {"x": 746, "y": 470}},
+    {"at": "L13.end-1.7", "target": {"x": 746, "y": 450}, "zoom": 1.12, "travel": 4, "until": "L13.end-0.6", "drift": 0},
+    {"at": "end", "target": {"x": 746, "y": 470}, "zoom": 1.04}
+   ],
+   "sfx": [{"name": "whoosh-2", "at": 0.5}, {"name": "whoosh-2", "at": "L13.end-1.2"}]
+  },
+  {
+   "id": "forest",
+   "location": "images/s7_empty.png",
+   "lead": 1.4, "tail": 1.6,
+   "lines": ["L14", "L15", "L16", "L17", "L18", "L19", "L20", "L21"],
+   "extra": {"L17": 0.6, "L18": 0.2, "L19": 1.0},
+   "cast": {
+    "mohini": {"image": {"cut": "images/s7_full.png", "index": 1}, "enter": "popup", "at": 0.5, "phase": 1.5, "xfade": 0.7},
+    "asura": {"image": {"cut": "images/s7_full.png", "index": 0}, "enter": "popup", "at": 1.3, "phase": 0.3, "xfade": 0.45,
+              "ash": {"at": "L18+0.25", "dur": 2.4}},
+    "shiva": {"image": {"cut": "images/s9_full.png", "index": 0}, "enter": "popup", "at": "L19@0.55", "phase": 2.2, "pop": 0.85}
+   },
+   "swaps": [
+    {"character": "mohini", "image": {"cut": "images/s8_dance.png", "index": 1}, "at": "L17+0.2"},
+    {"character": "asura", "image": {"cut": "images/s8_dance.png", "index": 0}, "at": "L17+0.8"},
+    {"character": "mohini", "image": {"cut": "images/s8_handhead.png", "index": 1}, "at": "L17@0.55"},
+    {"character": "asura", "image": {"cut": "images/s8_handhead.png", "index": 0}, "at": "L17@0.8"},
+    {"character": "mohini", "image": {"cut": "images/s9_full.png", "index": 1}, "at": "L19+0.6"}
+   ],
+   "effects": [
+    {"type": "leaves", "count": 16, "region": [0, 80, 1536, 420], "seed": 11, "wind": 6},
+    {"type": "glow", "target": "asura", "offset": [180, 250], "at": "L18+1.05", "width": 1.6, "r": 380, "strength": 0.55, "color": [255, 170, 90]},
+    {"type": "flash", "target": "mohini", "offset": [170, 330], "at": "L19+0.9", "width": 0.8, "r": 600, "strength": 1.0, "over": false},
+    {"type": "glow", "target": "shiva", "offset": [120, 300], "at": "L19@0.55+0.2", "width": 1.2, "r": 260, "strength": 0.6, "over": true},
+    {"type": "shake", "at": "L18+0.25", "dur": 0.9, "amp": [7, 6], "freq": [43, 39]}
+   ],
+   "camera": [
+    {"at": 0, "target": "wide"},
+    {"at": "L14.end-0.6", "target": {"x": 768, "y": 600}, "zoom": 1.04, "travel": 3},
+    {"at": "L15+0.4", "target": "asura", "offset": [210, 266], "zoom": 1.32, "until": "L15.end", "drift": 0.02},
+    {"at": "L16+0.4", "target": "mohini", "offset": [150, 266], "zoom": 1.32, "until": "L16.end", "drift": 0.02},
+    {"at": "L17+0.5", "target": "wide"},
+    {"at": "L17@0.55-0.6", "target": {"x": 768, "y": 600}, "zoom": 1.04},
+    {"at": "L17@0.55+0.3", "target": "mohini", "offset": [225, 242], "zoom": 1.25},
+    {"at": "L17@0.8-0.4", "target": "mohini", "offset": [195, 242], "zoom": 1.25},
+    {"at": "L17@0.8+0.3", "target": "asura", "offset": [269, 246], "zoom": 1.3, "until": "L18+0.25", "drift": 0.04},
+    {"at": "L18+2.85", "target": {"x": 640, "y": 580}, "zoom": 1.12},
+    {"at": "L19+0.2", "target": {"x": 768, "y": 600}, "zoom": 1.04},
+    {"at": "L19+1.6", "target": {"x": 900, "y": 560}, "zoom": 1.15},
+    {"at": "L19@0.55+0.6", "target": {"x": 768, "y": 600}, "zoom": 1.04},
+    {"at": "L20+0.3", "target": "shiva", "offset": [130, 255], "zoom": 1.3, "until": "L20.end+0.2", "drift": 0},
+    {"at": "L21+0.5", "target": "mohini", "offset": [170, 279], "zoom": 1.28, "until": "L21.end", "drift": 0.02},
+    {"at": "end", "target": {"x": 768, "y": 600}, "zoom": 1.04}
+   ],
+   "ambience": [{"name": "birds-day-2", "from": 0, "to": "end"}],
+   "sfx": [
+    {"name": "cloth", "at": "L17+0.2"},
+    {"name": "whoosh-2", "at": "L18+0.25"},
+    {"name": "thud", "at": "L18+0.35"},
+    {"name": "whoosh-2", "at": "L19+0.6"}
+   ]
+  },
+  {
+   "id": "kailash_end",
+   "location": "images/s1_empty.png",
+   "lead": 1.0, "tail": 5.5,
+   "lines": ["L22"],
+   "cast": {
+    "shiva": {"image": {"cut": "images/s1_full.png", "index": 0}, "enter": "none", "phase": 0.5},
+    "parvati": {"image": {"cut": "images/s1_full.png", "index": 1}, "enter": "none", "phase": 2.0}
+   },
+   "effects": [
+    {"type": "birds", "flock": [[1600, 170, -60, 0], [1680, 210, -64, 1.1]], "h": 30},
+    {"type": "sun", "x": 768, "y": 120, "r": 220, "strength": 0.3, "rise": 0}
+   ],
+   "camera": [
+    {"at": 0, "target": "shiva", "offset": [170, 160], "zoom": 1.5},
+    {"at": "L22.end+0.5", "target": {"x": 768, "y": 432}, "travel": 2.5},
+    {"at": "end", "target": {"x": 768, "y": 432}}
+   ],
+   "titles": [
+    {"text": "શક્તિ સાથે સમજ પણ જોઈએ.", "size": 78, "y": 70, "from": "L22.end+0.6", "to": "end", "fadeIn": 1.0, "fadeOut": 0},
+    {"text": "— કથાવાણી —", "size": 44, "y": 250, "from": "L22.end+1.4", "to": "end", "fadeIn": 1.0, "fadeOut": 0}
+   ],
+   "ambience": [{"name": "birds-day-2", "from": 0, "to": "end"}]
+  }
+ ]
+}
