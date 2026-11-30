@@ -18,10 +18,11 @@ export function planSlots(plan) {
   for (const s of plan.scenes) {
     for (const b of s.beats) {
       if (!b.characters.length) continue
-      const figures = b.characters.map((c) => `${name.get(c.id) ?? c.id} at the ${c.position}, ${c.pose}, facing ${c.facing}`).join('; ')
+      // method A (Phase 1): image 1 = the empty set, image 2… = the designs, in the beat's character order
+      const figures = b.characters.map((c, k) => `${name.get(c.id) ?? c.id} (image ${k + 2}) at the ${c.position}, ${c.pose}, facing ${c.facing}`).join('; ')
       out.push({
         key: `beat:${b.id}`, kind: 'beat', ref: b.id, label: `${s.id} · ${b.id} (${b.lines.join(', ')})`,
-        prompt: `${b.image_prompt.trim().replace(/\.?$/, '.')} Figures: ${figures}.`,
+        prompt: `Image 1 is the exact background. Paint into it, in the same style and LARGE (each figure about half the image height): ${figures}. Clear red gaps between the figures. Keep the background exactly unchanged. ${b.image_prompt.trim().replace(/\.?$/, '.')}`,
         refs: [`set:${s.location}`, ...b.characters.map((c) => `design:${c.id}`)], location: s.location, ...SCENE_SIZE,
       })
     }

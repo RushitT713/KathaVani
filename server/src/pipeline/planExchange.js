@@ -14,8 +14,10 @@ import { loadPlanImages } from './planImages.js'
 
 export const JOBS_FORMAT_V2 = 'kathavani-image-jobs/2'
 export const KINDS = ['design', 'set', 'beat', 'remove']
-export const STYLE_SUFFIX = 'flat 2D Warli wall painting, white paint only on a terracotta red wall, no shading, no 3D'
-export const REMOVE_PROMPT = 'Remove every figure from this painting. Keep the background, the wall texture, the ground, the trees and the frieze exactly unchanged; leave an empty stage. No people, no animals.'
+// Phrasing that worked in Phase 1 / 1b (notebooks/kathavani_phase1*.ipynb)
+export const STYLE_SUFFIX = 'Warli tribal painting, white paint only on a plain flat terracotta red wall, flat, no shading, no 3D'
+export const REMOVE_PROMPT = 'image 1 with every figure removed: only the background remains (the set, the ground, the trees and the frieze). Keep everything else exactly unchanged. No people, no animals.'
+const DESIGN_FRAME = 'Full body filling 75% of the image height, plain red background with nothing else, no ground line.'
 export const WALL = '#9D1100'
 
 const sentence = (s) => String(s ?? '').trim().replace(/\.?$/, '.')
@@ -24,8 +26,10 @@ const stamp = () => new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').r
 
 /** The notebook prompt for a slot (LoRA trigger first, the style suffix last). */
 export function planPrompt(slot, kind) {
-  if (kind === 'remove') return `${LORA_TRIGGER} ${REMOVE_PROMPT}`
-  return `${LORA_TRIGGER} ${sentence(slot.prompt)} ${STYLE_SUFFIX}.`
+  if (kind === 'remove') return `${LORA_TRIGGER}, ${REMOVE_PROMPT} ${STYLE_SUFFIX}.`
+  if (kind === 'design') return `${LORA_TRIGGER}, a single figure: ${sentence(slot.prompt)} ${DESIGN_FRAME} ${STYLE_SUFFIX}.`
+  if (kind === 'set') return `${LORA_TRIGGER}, a wide Warli scene: ${sentence(slot.prompt)} ${STYLE_SUFFIX}.`
+  return `${LORA_TRIGGER}, ${sentence(slot.prompt).replace(/^Image 1/, 'image 1')} ${STYLE_SUFFIX}.`
 }
 
 export const JobsV2Schema = z.object({
@@ -143,7 +147,7 @@ export async function copyPlanPrompt(project, parsed) {
     const a = ref?.image?.assetId ? await Asset.findById(ref.image.assetId).lean() : null
     refs.push({ slot: r, label: ref?.label ?? r, approved: Boolean(ref?.image?.approved), url: assetUrl(a) })
   }
-  const human = kind === 'remove' ? REMOVE_PROMPT : `${sentence(s.prompt)} ${STYLE_SUFFIX}.`
+  const human = planPrompt(s, kind).slice(LORA_TRIGGER.length + 2)
   const text = [
     human,
     `Size: ${s.width}×${s.height} (${s.width > s.height ? 'landscape 3:2' : 'portrait 3:4'}). Wall colour ${WALL}.`,
