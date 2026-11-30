@@ -1,7 +1,7 @@
 # Kathavani (કથાવાણી): HANDOFF / pick-up-from-here
 
-Last updated: 30 Nov 2026 (night, Phase 2 merged). Read this first in any new chat or Claude Code session.
-Companion docs: `docs/ROADMAP-v2.md` (plan + dates), `docs/DECISIONS.md`, `docs/PRD.md`, `CLAUDE.md`, `docs/LORA.md`, `docs/STORYBOOK.md` (storybook plan format + camera rules).
+Last updated: 30 Nov 2026 (late night, Phase 3 built on `feature/phase3`, not merged). Read this first in any new chat or Claude Code session.
+Companion docs: `docs/ROADMAP-v2.md` (plan + dates), `docs/DECISIONS.md`, `docs/PRD.md`, `CLAUDE.md`, `docs/LORA.md`, `docs/STORYBOOK.md` (storybook plan format + camera rules), `docs/DIRECTOR.md` (director plan + compiler), `docs/PHASE3-REPORT.md` (Phase 3 results; read it next).
 
 ---
 
@@ -47,7 +47,7 @@ Optional/parked: rigged Warli limbs; AI image-to-video (LTX/Wan) for hero shots.
 ## 4. Where things are
 | What | Where |
 |---|---|
-| Repo | `D:\kathavani-fyp` → GitHub `RushitT713/KathaVani` (main default; branches feature/living-tableau, landing-polish (merged?), feature/storybook (Phase 2, merged into main 30 Nov); a stray `master` branch to check before deleting) |
+| Repo | `D:\kathavani-fyp` → GitHub `RushitT713/KathaVani` (main default; branches feature/living-tableau, landing-polish (merged?), feature/storybook (Phase 2, merged into main 30 Nov), **feature/phase3 (Phase 3, NOT merged: review first)**; a stray `master` branch to check before deleting) |
 | Bhasmasura source images (16) | `D:\bhasmasur\bg\` (s1–s9 full/empty/variants, 1536×1024) |
 | Bhasmasura voices (CORRECT) | `D:\bhasmasur\audio_v3\` (22 per-line WAVs) |
 | ⚠ Old WRONG voice split | `D:\bhasmasur\audio\L*.wav` (do not use; `audio\lines.json` and `_raw_*.wav` are fine) |
@@ -82,7 +82,7 @@ Optional/parked: rigged Warli limbs; AI image-to-video (LTX/Wan) for hero shots.
 | 1 Proof: LoRA scene pairs | ✅ PASSED (30 Nov). Method B (remove figures) 5–7% bg change ≈ ChatGPT (3–5%). Method A (empty set + character refs → full) gives clean figures in our designs; bg drifts 7–13% but irrelevant because the EMPTY set is the master and only figures are taken from A. Text-only set (C) looks great but too orange → colour-correct to #9D1100. Characters came out small → ask for "~50% of image height". |
 | 1b New story from text only | ⏳ **Results pending.** Notebook ready (`kathavani_phase1b_new_story.ipynb`), to run on Kaggle → `D:\results\phase1b\`. Tests text→character designs (the weak link), text→set, method A beats, 28 vs 50 steps. |
 | 2 Storybook renderer | ✅ **DONE (30 Nov), merged into main.** Motion style `storybook` renders a scene-plan JSON (`kathavani-storybook/1`, `docs/STORYBOOK.md`); code `worker/kv_worker/render/storybook/` (plan validation with path errors, timeline refs, cut-outs by diff, pop-up/breathing/sway actors, effects, libass subtitles + titles, audio mix −14 LUFS, chunked parallel render, xfade). **Framing rules:** target's full figure always in frame (4 % margin), feet may sit behind the subtitle band, other characters fully in (two-shot) or fully out, close-ups ≤ 1.3×, no camera move during pop-ups, no waiting on an empty spot; the render reports clipped characters and titles over characters (Bhasmasura: 0 / 0). **Dashboard:** Final stage → Storybook → import a plan bundle zip (job `storybook.import`; `cutout.diff` job too); storybook renders don't need G4. **Fixture:** `worker/fixtures/bhasmasur/plan.json` + `worker/scripts/render_bhasmasur.py` → `renders/bhasmasur_storybook.mp4` (177.8 s, −14.1 LUFS, ~5 min on 10 processes, frame grid every 2 s). |
-| 3 Scene Director + voices | ☐ **NEXT.** Gemini writes the storybook plan (scenes, cast, swaps, camera, effects, cues) from the approved screenplay + images, validated by `parse_plan` and the framing check; batched TTS + auto alignment + checks |
+| 3 Scene Director + voices | ✅ **BUILT (30 Nov) on `feature/phase3`, not merged.** Storybook flow (`project.flow`): Gemini **director plan** (`docs/DIRECTOR.md`: designs, sets, scenes → beats with poses/positions/effects/camera; checks + critique + revision) → image slots design/set/beat + Kaggle jobs v2 (`notebooks/kathavani_images_v2.ipynb`, not run yet) → **voices v2** (one TTS request per speaker, Gemini alignment, snap to pauses, checks, one retry, `GEMINI_TTS_DAILY_BUDGET`) → **compiler** (director plan + images + voices → storybook plan) → 720p animatic (G4). Bhasmasura compiled from a hand-written director plan: `renders/bhasmasur_compiled_720p.mp4`. Dry run on Video #2: project `6b0da481…`, outputs in `renders/phase3_dryrun/`. Left: run the notebook for real, review, merge. |
 | 4 LoRA v2 + scene generation | ☐ scene-level dataset (characters inside sets), retrain, identity via refs |
 | 5 Full automation | ☐ Kaggle API "Generate" button; approvals only; Upload kept everywhere |
 | 6 Formats | ☐ English SRT, 9:16 reframe, long episodes |
@@ -92,9 +92,9 @@ Optional/parked: rigged Warli limbs; AI image-to-video (LTX/Wan) for hero shots.
 External upload of a FULL image → method B makes the EMPTY automatically.
 
 ## 7. Open items / next actions
-1. Run Phase 1b on Kaggle → review designs (hands, beard, richness), beats (identity kept?), 28 vs 50 steps.
-2. Phase 3: design the Scene Director (Gemini → storybook plan JSON); the plan format and the framing/title checks are its contract.
-3. GitHub: check the `master` branch contents before deleting. (feature/storybook is merged.)
+1. **Phase 1b results pending:** run it on Kaggle → review designs (hands, beard, richness), beats (identity kept?), 28 vs 50 steps. Its answers feed the v2 notebook settings.
+2. **Phase 3 review** (`docs/PHASE3-REPORT.md`): watch `renders/bhasmasur_compiled_720p.mp4`; listen to `renders/phase3_dryrun/voices/` (l4/l6/l21 "check the cut"); revise the Video #2 director plan with notes; run `kathavani_images_v2.ipynb` with the exported zip (designs + sets, then beats); compile + animatic; then merge `feature/phase3`.
+3. GitHub: check the `master` branch contents before deleting. (feature/storybook is merged; feature/phase3 is local only: not pushed, not merged.)
 4. Landing page: Chapter 6 videos get YouTube IDs later; Chapter 7 "GUIDE DETAILS GO HERE" still TODO.
 5. Video #2 (ભીમે યુધિષ્ઠિરને પાઠ ભણાવ્યો) is parked at G3/G4 in the old pipeline; redo it later with the v2 flow.
 6. LoRA v2 dataset cleanup list (from earlier review): delete set-12 v1, set-15 v1, scene-14 v1, scene-16 v1 & v2,

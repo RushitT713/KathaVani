@@ -8,7 +8,7 @@ import { useProjectAction } from '../../../hooks/useProject'
 import { isActive, useLatestJob } from '../../../hooks/useJobs'
 import { ErrorNote, JobLine, Loading, StatusChip } from '../common'
 
-const FLAG_TEXT = { short: 'too short', long: 'too long', repeated: 'read twice?', missing: 'missing' }
+const FLAG_TEXT = { short: 'too short', long: 'too long', repeated: 'read twice?', missing: 'missing', boundary: 'check the cut' }
 
 function LineRow({ line, act }) {
   const fileRef = useRef(null)

@@ -153,3 +153,14 @@ Goal: everything boots, and the three biggest unknowns are answered before the r
 - [x] Bhasmasura from data: `worker/scripts/render_bhasmasur.py` → `renders/bhasmasur_storybook.mp4` (177.79 s, −14.1 LUFS, 312 s wall)
 - [x] Motion style "Storybook" on the Final stage + plan bundle import (`storybook.import`, `cutout.diff` jobs)
 - [ ] Rushit: watch `renders/bhasmasur_storybook.mp4` next to v3 and approve the look
+
+## v2 Phase 3 — Scene Director + voices v2 + image jobs v2 (branch `feature/phase3`, not merged) · 30 Nov
+- [x] Director plan schema + code checks + prompts, `director.generate` / `director.revise` (`docs/DIRECTOR.md`) — tests: `server/test/director.test.js`
+- [x] Plan compiler (director plan + images + voices → storybook plan), Bhasmasura director fixture → `renders/bhasmasur_compiled_720p.mp4` — tests: `worker/tests/test_storybook_compile.py`
+- [x] Voices v2: one TTS request per speaker, Gemini alignment, snap to pauses, checks, one retry, TTS daily budget guard — tests: `test_phase3_tasks.py`, `director.test.js`
+- [x] Image jobs v2: design / set / beat / remove export, `notebooks/kathavani_images_v2.ipynb`, import (fake zips + notebook simulated with a stub generator)
+- [x] Storybook-flow gates (G3 plan + images, G4 compiled plan + voices + 720p preview) and the dashboard panels
+- [x] Dry run on the Video #2 story (`renders/phase3_dryrun/`, 4 TTS requests)
+- [ ] Rushit: run `kathavani_images_v2.ipynb` on Kaggle for the dry-run project (designs + sets, then beats), approve, compile, watch the animatic
+- [ ] Rushit: listen to the dry-run voices (`renders/phase3_dryrun/voices/`, l4 / l6 / l21 flagged "check the cut") and review the director plan
+- [ ] Merge `feature/phase3` into main after that review
