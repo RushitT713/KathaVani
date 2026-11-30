@@ -57,6 +57,13 @@ def post_take(db, cfg, ctx, pid: ObjectId, line_id: str, raw_id: ObjectId, take_
         {"_id": la["_id"], "hash": take_hash, "rawAssetId": raw_id},
         {"$set": {"assetId": asset_id, "durationSec": info["durationSec"], "rms": rms, "post": post, "updatedAt": _utc()}},
     )
+    checks = la.get("checks") or {}
+    if r.modified_count == 1 and checks.get("recheck") and checks.get("expectSec"):
+        # voices v2: a single-line retry is re-checked against the speaker's pace (the aligner's expected seconds)
+        ratio = round(info["durationSec"] / float(checks["expectSec"]), 2)
+        flags = ["short"] if ratio < 0.5 else ["long"] if ratio > 1.6 else []
+        db["lineaudios"].update_one({"_id": la["_id"]}, {"$set": {"checks.flags": flags, "checks.ratio": ratio, "checks.recheck": False,
+                                                                  "checks.flagsBefore": checks.get("flags", [])}})
     ctx.log(f"{line_id}: {info['rawSec']} s → {info['durationSec']} s ({post.get('mode')}, in {post.get('lufsIn', '?')} LUFS)")
     return {"lineId": line_id, "durationSec": info["durationSec"], "updated": r.modified_count == 1, "post": post}
 
