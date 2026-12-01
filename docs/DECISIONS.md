@@ -474,3 +474,11 @@ Tallest cast member of a location = 32 % of frame height at wide (`WIDE_FRAC`); 
 - `transform {from, to, at}` on a beat: a `beat:<id>_to` slot (an edit of the beat image) and, in the compiler, a swap with a 0.6 s crossfade + flash on ONE actor. Scene `enter: none` (default for a return to an earlier location).
 - Kaggle candidates: designs/sets/remove 2, beats 1. Boundary review flag stays at 0.4 s.
 - No new dependencies.
+
+## 2026-12-01 — Phase 1b results and decisions (feature/phase3)
+- **Results** (`kathavani_phase1b_new_story.ipynb`, `D:esults\phase1b\`): text-only LoRA designs are correct but plain; LoRA sets are sparse and use perspective (not Warli); method A keeps whatever detail its references have; figures come out ~20 % of the frame height; 28 steps ≈ 50 steps.
+- **Steps:** notebook default and export setting `STEPS = 28` for all kinds.
+- **Designs and sets:** the dashboard recommends **Copy prompt → ChatGPT → Upload** (button "Copy prompt for ChatGPT"; the text = our prompt + the Warli style rules from CLAUDE.md, no LoRA trigger). LoRA generation stays available ("Regenerate (LoRA)"). Set prompts (LoRA and ChatGPT, and the director prompt) say "flat Warli, no perspective, no platforms".
+- **Figure size:** the compiler scales every beat figure about its feet to a target height (default 50 % of the frame; per-plan `figure_height`, set in the dashboard, which re-runs the cut-outs). A cut-out shorter than 60 % of the target pixel height marks the beat "needs pose image" (`needsPose`, set by `plan.cutout`) and adds an image slot of the new kind **pose** (`pose:<beat>-<char>`: design ref → one figure, 768×1024, plain red, 75 % of the height; Kaggle candidates 1), which the compiler cuts against a plain wall and places at the beat figure's feet. A missing pose image blocks G3.
+- Renderer: actors and swaps take an optional `scale` (about the bottom-centre). No new dependencies.
+- Item 4 of the decision list (transform beat + the other Phase 3 review decisions) was already done in 11e18ce.

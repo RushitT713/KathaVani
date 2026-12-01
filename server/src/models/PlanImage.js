@@ -3,6 +3,8 @@
 //   set:<locationId>      (text → empty set, 1024×688; or "remove" from an uploaded full beat image)
 //   beat:<beatId>         (method A: set + design refs + pose prompt → the set with the figures painted in)
 //   beat:<beatId>_to      (a transform: the beat image with one figure replaced by another character, same place)
+//   pose:<beatId>-<char>  (design ref → that one figure alone, 768×1024 plain red; made only when the beat's cut-out of
+//                          the character is too small to scale to the target height: the beat doc's needsPose)
 // The image itself uses the standard slot fields (slot.js) so Upload / Approve / Kaggle import work like Cast & World.
 import mongoose from 'mongoose'
 import { slotSchema } from './slot.js'
@@ -13,7 +15,7 @@ const planImageSchema = new mongoose.Schema(
   {
     projectId: { type: ObjectId, ref: 'Project', required: true, index: true },
     key: { type: String, required: true }, // the slot id, e.g. "beat:s2b3"
-    kind: { type: String, enum: ['design', 'set', 'beat'], required: true },
+    kind: { type: String, enum: ['design', 'set', 'beat', 'pose'], required: true },
     ref: { type: String, required: true }, // character / location / beat id
     label: { type: String, default: '' },
     prompt: { type: String, default: '' }, // the content prompt from the director plan (LoRA trigger added at export)
@@ -26,6 +28,7 @@ const planImageSchema = new mongoose.Schema(
     removeFrom: { type: ObjectId, ref: 'Asset', default: null }, // set: make it by method B from this uploaded full image
     orphan: { type: Boolean, default: false }, // no longer in the current director plan (kept, never deleted)
     image: { type: slotSchema, default: () => ({}) },
+    needsPose: { type: [String], default: [] }, // beat: characters whose cut-out is too small (plan.cutout sets it)
     layers: { type: Mixed, default: null }, // beat: cut-outs against its set [{assetId, x, y, w, h, area, index}]
   },
   { timestamps: true, minimize: false },

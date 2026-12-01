@@ -97,6 +97,8 @@ def _layer_xy(v: _V, src: dict, out: dict, path: str):
     for k in ("x", "y"):
         if k in src:
             out[k] = v.num(src, k, path)
+    if "scale" in src:
+        out["scale"] = v.num(src, "scale", path, 1.0, lo=0.1, hi=6)
     if isinstance(out.get("image"), str) and ("x" not in out or "y" not in out):
         v.err(path, "x and y are required when image is a plain layer file (a {cut} gives them)")
 

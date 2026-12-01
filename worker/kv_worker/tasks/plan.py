@@ -1,7 +1,9 @@
 """Storybook-flow tasks (Phase 3, runner "py"):
 
 plan.cutout       {projectId, slot: "beat:<id>"}  the beat image against its location's set image → layer Assets on the
-                                                    PlanImage (cutout.diff); a set without an image yet = nothing to do
+                                                    PlanImage (cutout.diff); a set without an image yet = nothing to do;
+                                                    needsPose = the beat's characters whose figure is shorter than
+                                                    POSE_MIN × the target figure height (the server adds pose slots)
 storybook.compile {projectId}                     approved director plan + approved set/beat images + current line takes
                                                     → kathavani-storybook/1 plan (compile.py) → plan Asset (role
                                                     "storybook-plan", meta.compiled) + project.storybook (same shape as the
@@ -18,7 +20,7 @@ from bson import ObjectId
 from PIL import Image
 
 from ..errors import TaskError
-from ..render.storybook.compile import CompileError, compile_plan
+from ..render.storybook.compile import CompileError, compile_plan, match_figures, needs_pose, target_px
 from ..render.storybook.layers import cut_cached
 from ..render.storybook.plan import PlanError
 from ..store import abs_path, project_dir, rel_path, save_file_asset
@@ -33,6 +35,28 @@ def _image_path(db, storage: Path, slot_doc: dict | None) -> Path | None:
     aid = ((slot_doc or {}).get("image") or {}).get("assetId")
     a = db["assets"].find_one({"_id": aid}, {"path": 1}) if aid else None
     return abs_path(storage, a["path"]) if a else None
+
+
+def _beat_characters(director: dict, ref: str) -> list[dict] | None:
+    """The characters painted in beat slot `ref` ("s2b3", or "s2b3_to" = the transform image: from → to)."""
+    to = ref.endswith("_to")
+    bid = ref[:-3] if to else ref
+    for s in director.get("scenes", []):
+        for b in s.get("beats", []):
+            if b.get("id") == bid:
+                t = b.get("transform") if to else None
+                return [dict(c, id=t["to"]) if t and c["id"] == t["from"] else c for c in b.get("characters", [])]
+    return None
+
+
+def pose_needs(director: dict, ref: str, layers: list[dict], width: int) -> list[str]:
+    """Characters of beat `ref` whose cut-out is too small to scale cleanly to the target figure height."""
+    chars = _beat_characters(director, ref) or []
+    if not chars or len(layers) < len(chars):
+        return []
+    idx = match_figures(chars, layers, width)
+    target = target_px(director, width)
+    return [c["id"] for c in chars if needs_pose(layers[idx[c["id"]]]["h"], target)]
 
 
 def plan_cutout(payload: dict, ctx) -> dict:
@@ -55,9 +79,15 @@ def plan_cutout(payload: dict, ctx) -> dict:
     proc = {"method": "cutout.diff", "setAssetId": str(st["image"]["assetId"]), "figures": len(layers), "characters": want, "at": _utc()}
     if len(layers) < want:
         proc["warning"] = f"{len(layers)} figure(s) found for {want} character(s): check the beat image (figures touching each other?)"
-    db["planimages"].update_one({"_id": beat["_id"], "image.assetId": beat["image"]["assetId"]}, {"$set": {"layers": layers, "image.processing": proc}})
-    ctx.progress(100, f"{len(layers)} figure(s)")
-    return {"slot": payload["slot"], "figures": len(layers), "characters": want}
+    director = ((db["projects"].find_one({"_id": pid}, {"director.plan": 1}) or {}).get("director") or {}).get("plan") or {}
+    with Image.open(full) as im:
+        width = im.size[0]
+    poses = pose_needs(director, beat.get("ref") or payload["slot"].split(":", 1)[1], layers, width)
+    if poses:
+        proc["needsPose"] = poses
+    db["planimages"].update_one({"_id": beat["_id"], "image.assetId": beat["image"]["assetId"]}, {"$set": {"layers": layers, "needsPose": poses, "image.processing": proc}})
+    ctx.progress(100, f"{len(layers)} figure(s)" + (f"; needs pose image(s): {', '.join(poses)}" if poses else ""))
+    return {"slot": payload["slot"], "figures": len(layers), "characters": want, "needsPose": poses}
 
 
 def _speaker_targets(screenplay: dict) -> dict[str, str]:
@@ -75,7 +105,7 @@ def storybook_compile(payload: dict, ctx) -> dict:
     slots = {s["key"]: s for s in db["planimages"].find({"projectId": pid, "orphan": False})}
     images, problems = {}, []
     for key, s in slots.items():
-        if s["kind"] not in ("set", "beat"):
+        if s["kind"] not in ("set", "beat", "pose"):
             continue
         p = _image_path(db, storage, s)
         if not p or not (s.get("image") or {}).get("approved"):
@@ -97,6 +127,11 @@ def storybook_compile(payload: dict, ctx) -> dict:
     if problems:
         raise TaskError("not_ready", f"{len(problems)} item(s) are not ready: " + "; ".join(problems[:12]), hint="Approve every image and voice every line, then compile again.", retryable=False)
     cuts_dir = work_dir(storage, pid) / "cuts"
+    # pose images (one figure on plain red) are cut against a plain wall of the day red
+    wall = work_dir(storage, pid) / "wall-9D1100.png"
+    if not wall.is_file():
+        wall.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (768, 1024), (0x9D, 0x11, 0x00)).save(wall)
 
     def size(ref: str) -> tuple[int, int]:
         with Image.open(ref) as im:
@@ -105,7 +140,7 @@ def storybook_compile(payload: dict, ctx) -> dict:
     ctx.progress(20, "Compiling the storybook plan")
     try:
         plan = compile_plan(director, lines, images, lambda full, empty: cut_cached(Path(full), Path(empty), cuts_dir), size,
-                            title=(project.get("title") or {}).get("gu"))
+                            title=(project.get("title") or {}).get("gu"), wall=str(wall))
     except (CompileError, PlanError) as exc:
         raise TaskError("compile_failed", str(exc), hint="Check the director plan and the beat images (figure counts).", retryable=False) from exc
     stamp = _utc().strftime("%Y%m%d-%H%M%S")

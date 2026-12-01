@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import cv2
 import numpy as np
 
 from . import effects as fx
@@ -32,6 +33,17 @@ class SceneSpec:
     out: tuple[int, int]
     sky_dir: str
     subs: list = field(default_factory=list)  # [(start, end, n_lines)] scene-local visible windows
+
+
+def _scaled(L: np.ndarray, x: float, y: float, s: float):
+    """A layer scaled by s about its bottom-centre (the feet stay where they were painted); x, y = unscaled top-left."""
+    if abs(s - 1.0) < 1e-3:
+        return L, x, y
+    h, w = L.shape[:2]
+    nw, nh = max(1, round(w * s)), max(1, round(h * s))
+    R = cv2.resize(L, (nw, nh), interpolation=cv2.INTER_AREA if s < 1 else cv2.INTER_CUBIC)
+    R[..., 3] = np.clip(R[..., 3], 0, 1)
+    return R.astype(np.float32), round(x + (w - nw) / 2), round(y + h - nh)
 
 
 def cut_key(full: str, empty: str) -> str:
@@ -105,8 +117,8 @@ class SceneRenderer:
             if im["index"] >= len(meta):
                 raise ValueError(f"{self.scene['id']}: cut {im['cut']} has {len(meta)} figures, index {im['index']} asked")
             m = meta[im["index"]]
-            return load_layer(Path(m["file"]), self.paint), c.get("x", m["x"]), c.get("y", m["y"])
-        return load_layer(locate(im, self.spec.roots), self.paint), c["x"], c["y"]
+            return _scaled(load_layer(Path(m["file"]), self.paint), c.get("x", m["x"]), c.get("y", m["y"]), c.get("scale", 1.0))
+        return _scaled(load_layer(locate(im, self.spec.roots), self.paint), c["x"], c["y"], c.get("scale", 1.0))
 
     def _point(self, e: dict, t_ref: float) -> tuple[float, float]:
         if e.get("target"):

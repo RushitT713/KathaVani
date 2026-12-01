@@ -57,20 +57,32 @@ the dashboard shows it and marks a flash-lite pass.
 | `set:<location>` | text → empty set, or **remove** (method B) from an uploaded FULL beat image | 1024×688 |
 | `beat:<beat>` | **method A**: set + design refs + `image_prompt` + figure list → the set with the figures painted in | 1024×688 |
 | `beat:<beat>_to` | a **transform**: an edit of the beat image (refs: `beat:<beat>` + `design:<to>`), `from` replaced by `to` at the same place | 1024×688 |
+| `pose:<beat>-<character>` | only when the beat **needs a pose image** (below): the design → that one figure alone, plain red, 75 % of the height | 768×1024 |
 
-Kaggle candidates: designs and sets (and remove) **2** each, beats **1** (regenerate only the ones a human rejects).
+**Recommended route (Phase 1b, 2026-12-01):** designs and sets via **Copy prompt → ChatGPT → Upload** (the copied
+text is ChatGPT-ready: our prompt + the Warli style rules, no LoRA trigger; set prompts say "flat Warli, no
+perspective, no platforms"). LoRA generation (Kaggle) stays available for every kind; beats and poses use it.
+
+**Figure height:** plan field `figure_height` (fraction of the wide frame height = set width × 9/16; default 0.5,
+editable in the dashboard). `plan.cutout` marks a beat's `needsPose` with each character whose cut-out is shorter than
+60 % of that target in pixels; the server then adds a `pose:` slot for it (an orphan again when no longer needed).
+
+Kaggle candidates: designs and sets (and remove) **2** each, beats and poses **1**; **28 steps** for all kinds (Phase 1b: 28 ≈ 50) (regenerate only the ones a human rejects).
 
 A beat is exported only when its set and designs are approved. A beat image's worker step is `plan.cutout`
 (cutout.diff against its set → layers). A new design/set image makes the beats that use it stale; a new plan version
 makes slots whose prompt/refs changed stale and slots that left the plan orphans (kept, never deleted). Every slot:
 Regenerate (= queue for the next Kaggle export) / Upload / Copy prompt / Approve. Kaggle exchange:
-`kathavani-image-jobs/2` (manifest items with `kind: design|set|beat|remove`) → `notebooks/kathavani_images_v2.ipynb`
+`kathavani-image-jobs/2` (manifest items with `kind: design|set|beat|pose|remove`) → `notebooks/kathavani_images_v2.ipynb`
 → results in the unchanged `kathavani-image-results/1` zip → `image.import`.
 
 ## Compiler (director plan → storybook plan)
 - One storybook scene per director scene; its `location` = the `set:<location>` image; lines in beat order.
 - A beat's figures = the cut-outs of its beat image against the set, matched to the beat's characters by position
   (same count: left→right order; more figures than characters: nearest to the position's x).
+- Every figure is scaled about its feet (actor/swap `scale`) to `figure_height` × the frame height. With an approved
+  `pose:<beat>-<character>` image the figure is cut from it (against a plain #9D1100 wall) instead and stands where the
+  beat's figure stood (same feet point), at the same target height. G3 blocks while a needed pose image is missing.
 - First appearance in a scene → pop-up (first beat: 0.6 s after the scene starts, staggered 0.45 s; later beats:
   0.3 s into the beat's first line). A later beat with a different image → pose swap at its first line. A character
   absent from every later beat of the scene → exit (0.6 s fade) when that beat starts.

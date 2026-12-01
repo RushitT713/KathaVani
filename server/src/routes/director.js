@@ -15,7 +15,7 @@ import { assetUrl, writeProjectFile } from '../lib/assetStore.js'
 import { directorChecks } from '../lib/directorChecks.js'
 import { allLines } from '../lib/textMetrics.js'
 import { approveDirector } from '../pipeline/director.js'
-import { loadPlanImages, planG3Blockers, useStorybookFlow } from '../pipeline/planImages.js'
+import { enqueueBeatCutout, loadPlanImages, planG3Blockers, useStorybookFlow } from '../pipeline/planImages.js'
 import { ingestSlotImages, loadOwner, revokeG3, setSlotImage, updateSlot } from '../pipeline/slots.js'
 import { copyPlanPrompt } from '../pipeline/planExchange.js'
 import { speakerPlan, voicesV2State } from '../pipeline/voicesV2.js'
@@ -42,7 +42,7 @@ function requireG2(project) {
 
 function planSlot(slot) {
   const parsed = parseSlot(slot)
-  if (parsed.type !== 'plan') throw badRequest(`"${slot}" is not a storybook image slot.`, 'Use design:<id>, set:<id> or beat:<id>.')
+  if (parsed.type !== 'plan') throw badRequest(`"${slot}" is not a storybook image slot.`, 'Use design:<id>, set:<id>, beat:<id> or pose:<beatId>-<char>.')
   return parsed
 }
 
@@ -108,6 +108,18 @@ directorRouter.post('/projects/:id/director/approve', async (req, res) => {
     await Project.updateOne({ _id: project._id }, { $set: { 'director.approved': false, 'director.approvedAt': null } })
     await revokeG3(project._id)
   }
+  res.json(await directorView(await getProject(req.params.id)))
+})
+
+// Per-plan figure height (Phase 1b): the compiler scales every figure to this fraction of the frame (default 0.5).
+// A compile setting, so the plan stays approved; the beat cut-outs run again because "needs pose image" depends on it.
+directorRouter.post('/projects/:id/director/figure-height', async (req, res) => {
+  const project = await getProject(req.params.id)
+  if (!project.director?.plan) throw badRequest('There is no director plan yet.', 'Generate it first.')
+  const { value } = z.object({ value: z.number().min(0.2).max(0.9).nullable() }).strict().parse(req.body ?? {})
+  await Project.updateOne({ _id: project._id }, value == null ? { $unset: { 'director.plan.figure_height': 1 } } : { $set: { 'director.plan.figure_height': value } })
+  const beats = await PlanImage.find({ projectId: project._id, kind: 'beat', orphan: false, 'image.assetId': { $ne: null } }, { key: 1 }).lean()
+  for (const b of beats) await enqueueBeatCutout(project._id, b.key)
   res.json(await directorView(await getProject(req.params.id)))
 })
 

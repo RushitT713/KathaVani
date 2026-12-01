@@ -41,10 +41,67 @@ export function planSlots(plan) {
   return out
 }
 
+/** The beat a beat slot ref stands for ("s2b3" or the transform image "s2b3_to") with its characters as painted there. */
+export function beatOfRef(plan, ref) {
+  const to = ref.endsWith('_to')
+  const id = to ? ref.slice(0, -3) : ref
+  for (const s of plan.scenes) {
+    const b = s.beats.find((x) => x.id === id)
+    if (!b) continue
+    const t = b.transform
+    const characters = to && t ? b.characters.map((c) => (c.id === t.from ? { ...c, id: t.to } : c)) : b.characters
+    return { scene: s, beat: b, characters }
+  }
+  return null
+}
+
+/**
+ * Pose slots (Phase 1b decision 3): a beat whose cut-out of a character is too small to scale cleanly to the target
+ * figure height (plan.cutout writes the beat doc's needsPose) gets pose:<beatRef>-<char>: that character alone from
+ * its design (768×1024, plain red, figure 75% of the height), placed by the compiler at the beat figure's spot.
+ */
+export function poseSlots(plan, beatDocs) {
+  const name = new Map(plan.characters.map((c) => [c.id, c.name_en || c.id]))
+  const out = []
+  for (const d of beatDocs) {
+    if (d.orphan || !d.needsPose?.length) continue
+    const found = beatOfRef(plan, d.ref)
+    if (!found) continue
+    for (const cid of d.needsPose) {
+      const c = found.characters.find((x) => x.id === cid)
+      if (!c) continue
+      out.push({
+        key: `pose:${d.ref}-${cid}`, kind: 'pose', ref: `${d.ref}-${cid}`, label: `${found.scene.id} · ${d.ref} · ${name.get(cid) ?? cid} (pose)`,
+        prompt: `Image 1 is the character design of ${name.get(cid) ?? cid}. Paint the same character alone, exactly the same look, ${c.pose}, side profile facing ${c.facing}.`,
+        refs: [`design:${cid}`], location: found.scene.location, figures: 1, ...DESIGN_SIZE,
+      })
+    }
+  }
+  return out
+}
+
 /** Create/update the plan's slots. A changed prompt or reference list makes an existing image stale. */
 export async function syncPlanSlots(projectId, plan) {
-  const want = planSlots(plan)
-  const have = new Map((await PlanImage.find({ projectId }).lean()).map((d) => [d.key, d]))
+  const docs = await PlanImage.find({ projectId }).lean()
+  const have = new Map(docs.map((d) => [d.key, d]))
+  const want = [...planSlots(plan), ...poseSlots(plan, docs.filter((d) => d.kind === 'beat'))]
+  return upsertSlots(projectId, want, have)
+}
+
+/** Pose slots only (cheap; on every load): beats' needsPose changes after each cut-out. */
+export async function syncPoseSlots(projectId) {
+  const project = await Project.findById(projectId, { 'director.plan': 1 }).lean()
+  const plan = project?.director?.plan
+  if (!plan) return null
+  const docs = await PlanImage.find({ projectId, kind: { $in: ['beat', 'pose'] } }).lean()
+  const want = poseSlots(plan, docs.filter((d) => d.kind === 'beat'))
+  const poses = docs.filter((d) => d.kind === 'pose')
+  const keys = new Set(want.map((s) => s.key))
+  if (want.every((s) => poses.some((d) => d.key === s.key && !d.orphan && d.prompt === s.prompt)) && poses.every((d) => d.orphan || keys.has(d.key))) return null
+  return upsertSlots(projectId, want, new Map(poses.map((d) => [d.key, d])))
+}
+
+async function upsertSlots(projectId, want, have) {
   const changed = []
   for (const s of want) {
     const doc = have.get(s.key)
@@ -67,11 +124,12 @@ export async function syncPlanSlots(projectId, plan) {
 /** A design, set or beat changed: every beat image painted from it gets stale (a transform image is painted from its beat). */
 export async function markPlanDependantsStale(projectId, parsed) {
   // a beat's dependants: its transform image (an edit of it)
-  const beats = await PlanImage.find({ projectId, kind: 'beat', refs: parsed.key, 'image.assetId': { $ne: null } }, { key: 1 }).lean()
+  // a design's dependants also include its pose images
+  const beats = await PlanImage.find({ projectId, kind: { $in: ['beat', 'pose'] }, refs: parsed.key, 'image.assetId': { $ne: null } }, { key: 1, kind: 1 }).lean()
   if (beats.length) {
     await PlanImage.updateMany({ _id: { $in: beats.map((b) => b._id) } }, { $set: { 'image.stale': true, 'image.approved': false, ...(parsed.kind === 'set' ? { layers: null } : {}) } })
     // the figures are cut out against the set: a new set means new cut-outs
-    if (parsed.kind === 'set') for (const b of beats) await enqueueBeatCutout(projectId, b.key)
+    if (parsed.kind === 'set') for (const b of beats.filter((x) => x.kind === 'beat')) await enqueueBeatCutout(projectId, b.key)
   }
   return beats.map((b) => b.key)
 }
@@ -82,8 +140,9 @@ export function enqueueBeatCutout(projectId, slot) {
 
 /** Slots of the current plan (orphans excluded) with their status. */
 export async function loadPlanImages(projectId, { includeOrphans = false } = {}) {
+  await syncPoseSlots(projectId)
   const docs = await PlanImage.find({ projectId, ...(includeOrphans ? {} : { orphan: false }) }).lean()
-  const order = { design: 0, set: 1, beat: 2 }
+  const order = { design: 0, set: 1, beat: 2, pose: 3 }
   return docs.sort((a, b) => order[a.kind] - order[b.kind] || a.createdAt - b.createdAt).map((d) => ({ ...d, status: slotStatus(d.image) }))
 }
 
@@ -97,6 +156,10 @@ export function planG3Blockers(project, images) {
   for (const s of images.filter((i) => !i.orphan)) {
     if (s.status !== 'approved') out.push(`${s.label}: ${s.status === 'missing' ? 'no image' : s.status === 'stale' ? 'stale' : 'not approved'}.`)
     else if (s.kind === 'beat' && !s.layers?.length) out.push(`${s.label}: the figures are not cut out yet.`)
+    else if (s.kind === 'beat' && s.needsPose?.length) {
+      const missing = s.needsPose.filter((c) => !images.some((p) => p.key === `pose:${s.ref}-${c}` && p.status === 'approved'))
+      if (missing.length) out.push(`${s.label}: needs pose image(s) for ${missing.join(', ')} (the figure is too small to scale).`)
+    }
   }
   return out
 }

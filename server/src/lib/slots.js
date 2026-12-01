@@ -1,6 +1,7 @@
 // Slot ids address every image the Cast & World stage produces:
 //   char:<key>:sheet · char:<key>:pose:<frame> · prop:<key> · loc:<key>:plate
-// and, in the storybook flow (Phase 3, models/PlanImage.js): design:<char> · set:<location> · beat:<beatId>
+// and, in the storybook flow (Phase 3, models/PlanImage.js): design:<char> · set:<location> · beat:<beatId> ·
+// pose:<beatId>-<char> (one figure from its design, when the beat's cut-out is too small to scale cleanly)
 import { parseFrame } from './poses.js'
 import { badRequest } from './errors.js'
 
@@ -10,9 +11,9 @@ const PATTERNS = [
   [new RegExp(`^char:(${KEY}):pose:([a-z]+(?:_[ab])?)$`), (m) => ({ type: 'char', key: m[1], part: 'pose', frame: m[2] })],
   [new RegExp(`^prop:(${KEY})$`), (m) => ({ type: 'prop', key: m[1], part: 'image' })],
   [new RegExp(`^loc:(${KEY}):plate$`), (m) => ({ type: 'loc', key: m[1], part: 'plate' })],
-  [new RegExp(`^(design|set|beat):(${KEY})$`), (m) => ({ type: 'plan', kind: m[1], ref: m[2], key: m[0], part: 'image' })],
+  [new RegExp(`^(design|set|beat|pose):(${KEY})$`), (m) => ({ type: 'plan', kind: m[1], ref: m[2], key: m[0], part: 'image' })],
 ]
-export const PLAN_KINDS = ['design', 'set', 'beat']
+export const PLAN_KINDS = ['design', 'set', 'beat', 'pose']
 
 export function parseSlot(slot) {
   for (const [re, build] of PATTERNS) {
@@ -26,7 +27,7 @@ export function parseSlot(slot) {
       return s
     }
   }
-  throw badRequest(`Unknown slot "${slot}"`, 'Slots look like char:<key>:sheet, char:<key>:pose:talk_a, prop:<key>, loc:<key>:plate, design:<key>, set:<key> or beat:<id>.')
+  throw badRequest(`Unknown slot "${slot}"`, 'Slots look like char:<key>:sheet, char:<key>:pose:talk_a, prop:<key>, loc:<key>:plate, design:<key>, set:<key>, beat:<id> or pose:<beatId>-<char>.')
 }
 
 export const slotId = {

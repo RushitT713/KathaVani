@@ -81,7 +81,30 @@ def test_two_shot_frames_the_middle_of_both_figures():
     d = _director()
     d["scenes"][0]["beats"][1]["camera"] = "two-shot"
     key = [c for c in _compile(d)["scenes"][0]["camera"] if c.get("zoom") == 1.15][0]
-    assert key["target"] == {"x": 760.0, "y": 550.0}  # between x 320 and 1200, y 300–800
+    # figures scaled about their feet to 432 px (0.5 × 1536 × 9/16): y 368–800
+    assert key["target"] == {"x": 760.0, "y": 584.0}
+
+
+def test_figures_are_scaled_to_the_target_height():
+    plan = _compile(_director())
+    assert plan["scenes"][0]["cast"]["hero"]["scale"] == round(432 / 500, 3)
+    d = _director()
+    d["figure_height"] = 0.25  # per-plan override: 216 px
+    assert _compile(d)["scenes"][0]["cast"]["hero"]["scale"] == round(216 / 500, 3)
+
+
+def test_a_pose_image_replaces_a_too_small_figure_at_its_feet():
+    from kv_worker.render.storybook.compile import needs_pose, place
+    assert needs_pose(138, 432) and not needs_pose(300, 432)  # Phase 1b: figures ~20 % of the frame
+    small = [{"x": 600, "y": 500, "w": 60, "h": 138}]
+    pose = [{"x": 200, "y": 120, "w": 300, "h": 768}]
+    cut = lambda full, empty: pose if full == "pose.png" else small  # noqa: E731
+    spec, box = place("beat.png", small, 0, "pose.png", "wall.png", cut, 432)
+    assert spec["image"] == {"cut": "pose.png", "index": 0, "empty": "wall.png"}
+    assert spec["scale"] == round(432 / 768, 3)
+    assert box["y"] + box["h"] == 638 and box["x"] + box["w"] / 2 == 630  # feet where the beat figure stood
+    spec, _ = place("beat.png", small, 0, None, None, cut, 432)
+    assert spec["image"] == {"cut": "beat.png", "index": 0} and spec["scale"] == round(432 / 138, 3)
 
 
 def test_compile_reports_missing_images_and_lines():
@@ -112,7 +135,7 @@ def test_transform_swaps_the_same_actor_with_a_flash_and_the_new_character_answe
     one = plan["scenes"][0]
     assert set(one["cast"]) == {"hero", "foe"}  # god plays on foe's actor
     t = [w for w in one["swaps"] if w["character"] == "foe"]
-    assert t == [{"character": "foe", "image": {"cut": "images/b2to.png", "index": 1}, "at": "L3.end-1.2", "xfade": 0.6}]
+    assert t == [{"character": "foe", "image": {"cut": "images/b2to.png", "index": 1}, "at": "L3.end-1.2", "xfade": 0.6, "scale": 0.864}]
     flash = [e for e in one["effects"] if e["type"] == "flash"][0]
     assert flash["target"] == "foe" and flash["at"] == "L3.end-0.90"
     assert "exit" not in one["cast"]["foe"]  # god is still there in b3
@@ -173,3 +196,13 @@ def test_bhasmasura_director_plan_compiles_close_to_the_hand_plan(tmp_path):
     assert rep["clips"] == [] and rep["titles"] == []
     assert abs(prep["total"] - 177.8) < 10  # close to v3's length
     json.dumps(plan)  # serialisable
+
+
+def test_cutout_marks_characters_that_need_a_pose_image():
+    from kv_worker.tasks.plan import pose_needs
+    d = _director()
+    d["scenes"][0]["beats"][1]["transform"] = {"from": "foe", "to": "hero2", "at": "L3"}
+    layers = [{"x": 100, "y": 500, "w": 80, "h": 138}, {"x": 1000, "y": 300, "w": 200, "h": 400}]
+    assert pose_needs(d, "b2", layers, 1536) == ["hero"]  # 138 < 0.6 × 432; 400 is fine
+    assert pose_needs(d, "b2_to", [layers[1], {"x": 1100, "y": 600, "w": 50, "h": 120}], 1536) == ["hero2"]
+    assert pose_needs(d, "b2", layers[:1], 1536) == []  # fewer figures than characters: the count warning covers it

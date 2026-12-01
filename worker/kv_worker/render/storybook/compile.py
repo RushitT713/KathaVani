@@ -12,6 +12,9 @@ storybook renderer plays. Rules:
   returns to an earlier location);
 - a beat `transform` {from, to, at}: the `from` figure flashes and crossfades into the `to` figure cut from the
   `beat:<id>_to` image at the same place (one actor: `to` then answers to that actor for the rest of the scene);
+- figure size (Phase 1b decision 3): every figure is scaled about its feet to `figure_height` × the wide frame height
+  (default 0.5; per plan `figure_height`); a beat whose cut-out is too small (< POSE_MIN of the target) has a
+  `pose:<beat>-<char>` image (one figure on plain red) which replaces the cut-out at the same feet position;
 - camera from intents (wide | two-shot | push:<id>); the framing rules in camera.py do the rest;
 - effects from tags with default parameters; titles: the opening title (sky, first scene) and the moral (last scene,
   after the last line, after the final pull-out); a music bed, per-scene ambience, whoosh on pop-ups.
@@ -33,6 +36,38 @@ NARRATOR_TEMPO, SPEAKER_TEMPO = 1.12, 1.06
 OPEN_LEAD, LEAD, TAIL, END_TAIL = 4.2, 1.4, 1.2, 5.5
 PUSH_ZOOM, TWO_SHOT_ZOOM = 1.3, 1.15
 TRANSFORM_XFADE, TRANSFORM_FLASH = 0.6, 0.3  # the crossfade starts at `at`; the flash peaks 0.3 s later
+FIGURE_HEIGHT = 0.5  # figure height / wide frame height (frame = W × 9/16 set pixels)
+POSE_MIN = 0.6  # a cut-out shorter than 60 % of the target pixel height needs a pose image (plan.cutout marks it)
+
+
+def target_px(director: dict, W: float) -> float:
+    return float(director.get("figure_height") or FIGURE_HEIGHT) * W * 9 / 16
+
+
+def needs_pose(box_h: float, target: float) -> bool:
+    return box_h < POSE_MIN * target
+
+
+def place(full: str, boxes: list[dict], i: int, pose: str | None, wall: str | None, cut, target: float) -> tuple[dict, dict]:
+    """One figure → (actor/swap fields {image, x?, y?, scale?}, its box after scaling). With a pose image the figure is
+    taken from it (cut against the plain wall) and stands where the beat's figure stood (same feet point)."""
+    b = boxes[i]
+    if pose and wall:
+        pb_all = cut(pose, wall)
+        if not pb_all:
+            raise CompileError(f"{pose}: no figure found in the pose image")
+        k = max(range(len(pb_all)), key=lambda j: pb_all[j]["w"] * pb_all[j]["h"])
+        pb = pb_all[k]
+        fx, fy, s = b["x"] + b["w"] / 2, b["y"] + b["h"], target / pb["h"]
+        spec = {"image": {"cut": pose, "index": k, "empty": wall}, "x": round(fx - pb["w"] / 2), "y": round(fy - pb["h"]), "scale": round(s, 3)}
+        return spec, {"x": fx - pb["w"] * s / 2, "y": fy - pb["h"] * s, "w": pb["w"] * s, "h": pb["h"] * s}
+    s = target / b["h"]
+    spec = {"image": {"cut": full, "index": i}}
+    if abs(s - 1) > 0.03:
+        spec["scale"] = round(s, 3)
+    else:
+        s = 1.0
+    return spec, {"x": b["x"] + b["w"] / 2 - b["w"] * s / 2, "y": b["y"] + b["h"] - b["h"] * s, "w": b["w"] * s, "h": b["h"] * s}
 
 
 class CompileError(ValueError):
@@ -109,10 +144,11 @@ def _effect(tag: dict, first: str, last: str, scene_first_beat: bool, pop_at: di
 
 
 def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut: Callable[[str, str], list[dict]],
-                 set_size: Callable[[str], tuple[int, int]], *, title: str | None = None) -> dict:
+                 set_size: Callable[[str], tuple[int, int]], *, title: str | None = None, wall: str | None = None) -> dict:
     """director: kathavani-director/1 data; lines: [{id, speaker ("narrator" | character id), text, audio}] in script
     order; images: slot → plan path ("set:<loc>", "beat:<beatId>"); cut(full, empty) → cut-out boxes sorted left→right
-    [{x, y, w, h}]; set_size(path) → (W, H). Returns the validated storybook plan."""
+    [{x, y, w, h}]; set_size(path) → (W, H); images may hold "pose:<beatRef>-<char>" (cut against `wall`, a plain
+    wall image). Returns the validated storybook plan."""
     line_of = {ln["id"]: ln for ln in lines}
     used = [lid for s in director["scenes"] for b in s["beats"] for lid in b["lines"]]
     missing = [lid for lid in used if lid not in line_of]
@@ -130,6 +166,7 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
         if not set_ref:
             raise CompileError(f"scene {ds['id']}: no approved set image for location {ds['location']}")
         W, H = set_size(set_ref)
+        target = target_px(director, W)
         cast: dict[str, dict] = {}
         swaps: list[dict] = []
         effects: list[dict] = []
@@ -160,18 +197,18 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
                 idx = match_figures(b["characters"], boxes, W)
                 for c in b["characters"]:
                     cid, ref = key_of(c["id"]), (full, idx[c["id"]])
-                    boxes_of[cid] = boxes[idx[c["id"]]]
+                    spec, boxes_of[cid] = place(full, boxes, idx[c["id"]], images.get(f"pose:{b['id']}-{c['id']}"), wall, cut, target)
                     if cid not in cast and bi == 0 and enter == "none":
-                        cast[cid] = {"image": {"cut": full, "index": idx[c["id"]]}, "enter": "none", "phase": round(0.4 + 0.7 * len(cast), 2)}
+                        cast[cid] = {**spec, "enter": "none", "phase": round(0.4 + 0.7 * len(cast), 2)}
                     elif cid not in cast:
                         base, off = (None, 0.6 + 0.45 * n_pop) if bi == 0 and not first_scene else (first, (0.4 if bi == 0 else 0.3) + 0.45 * n_pop)
                         at = _after(base, off)
                         n_pop += 1
-                        cast[cid] = {"image": {"cut": full, "index": idx[c["id"]]}, "enter": "popup", "at": at, "phase": round(0.4 + 0.7 * len(cast), 2)}
+                        cast[cid] = {**spec, "enter": "popup", "at": at, "phase": round(0.4 + 0.7 * len(cast), 2)}
                         pop_at[cid] = (base, off)
                         sfx.append({"name": "whoosh-2", "at": at, "gainDb": -10})
                     elif current.get(cid) != ref:
-                        swaps.append({"character": cid, "image": {"cut": full, "index": idx[c["id"]]}, "at": first})
+                        swaps.append({"character": cid, **spec, "at": first})
                     current[cid] = ref
                 t = b.get("transform")
                 if t:
@@ -182,10 +219,11 @@ def compile_plan(director: dict, lines: list[dict], images: dict[str, str], cut:
                     boxes2 = cut(after, set_ref)
                     k2 = match_figures(chars2, boxes2, W)[t["to"]]
                     actor = key_of(t["from"])
-                    swaps.append({"character": actor, "image": {"cut": after, "index": k2}, "at": t["at"], "xfade": TRANSFORM_XFADE})
+                    spec2, box2 = place(after, boxes2, k2, images.get(f"pose:{b['id']}_to-{t['to']}"), wall, cut, target)
+                    swaps.append({"character": actor, **spec2, "at": t["at"], "xfade": TRANSFORM_XFADE})
                     effects.append({"type": "flash", "target": actor, "at": shift_ref(t["at"], TRANSFORM_FLASH), "width": 0.8, "r": 600, "strength": 1.0})
                     sfx.append({"name": "whoosh-2", "at": t["at"], "gainDb": -9})
-                    current[actor], boxes_of[actor] = (after, k2), boxes2[k2]
+                    current[actor], boxes_of[actor] = (after, k2), box2
             # exits: on stage, not in this beat, never back in this scene
             here = {key_of(c["id"]) for c in b["characters"]}
             for cid in list(current):

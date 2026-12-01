@@ -28,7 +28,7 @@ import { pcmToWav, ttsTurns } from '../src/providers/gemini.js'
 import { approveDirector, runDirector, runDirectorRevise } from '../src/pipeline/director.js'
 import { loadPlanImages, planG3Blockers, planSlots } from '../src/pipeline/planImages.js'
 import { ingestSlotImages, updateSlot } from '../src/pipeline/slots.js'
-import { JobsV2Schema, runPlanExport, selectExport } from '../src/pipeline/planExchange.js'
+import { JobsV2Schema, copyPlanPrompt, runPlanExport, selectExport } from '../src/pipeline/planExchange.js'
 import { runImageImport } from '../src/pipeline/imageExchange.js'
 import { LONG_PAUSE, runVoiceAlign, runVoiceRetry, runVoiceSpeaker, speakerPlan } from '../src/pipeline/voicesV2.js'
 import { approveGate, storybookG4Blockers } from '../src/pipeline/gates.js'
@@ -289,6 +289,44 @@ test('storybook G3 lists every unapproved slot and missing cut-out', async () =>
   assert.ok(blockers.some((b) => /asura \(design\)/i.test(b) || /Bhasmasura \(design\)/.test(b)))
   const planImages = await loadPlanImages(pid)
   assert.throws(() => approveGate({ ...p, flow: 'storybook' }, 'g3', { planImages }), /block G3/)
+})
+
+test('Phase 1b: a beat that needs a pose image gets a pose slot (design ref, 768×1024), exported and blocking G3', async () => {
+  await PlanImage.updateOne({ projectId: pid, key: 'beat:s1b1' }, { $set: { layers: [{ x: 1, y: 1, w: 9, h: 9 }], needsPose: ['shiva'], 'image.approved': true } })
+  let images = await loadPlanImages(pid)
+  const pose = images.find((i) => i.key === 'pose:s1b1-shiva')
+  assert.ok(pose, 'pose slot created from needsPose')
+  assert.equal(pose.kind, 'pose')
+  assert.deepEqual(pose.refs, ['design:shiva'])
+  assert.equal(pose.width, 768)
+  assert.deepEqual(parseSlot('pose:s1b1-shiva').kind, 'pose')
+  assert.ok(planG3Blockers(await Project.findById(pid).lean(), images).some((b) => /needs pose image\(s\) for shiva/.test(b)))
+  const out = await runPlanExport({ projectId: pid }, ctx)
+  const manifest = JobsV2Schema.parse(JSON.parse(strFromU8(unzipSync(new Uint8Array(await readFile(absFromRel(out.file))))['manifest.json'])))
+  const item = manifest.items.find((i) => i.slot === 'pose:s1b1-shiva')
+  assert.equal(item.kind, 'pose')
+  assert.equal(item.candidates, 1)
+  assert.deepEqual(item.refs.map((r) => r.role), ['design'])
+  assert.match(item.prompt, /^kthwarli, image 1 is the character design of Shiva\. Paint the same character alone.*75% of the image height/)
+  assert.equal(manifest.settings.steps, 28)
+  assert.match(manifest.items.find((i) => i.kind === 'set').prompt, /Flat Warli, no perspective, no platforms/)
+  // the beat no longer needs it → the pose slot becomes an orphan (kept, never deleted)
+  await PlanImage.updateOne({ projectId: pid, key: 'beat:s1b1' }, { $set: { needsPose: [] } })
+  images = await loadPlanImages(pid)
+  assert.ok(!images.some((i) => i.key === 'pose:s1b1-shiva'))
+  assert.equal((await PlanImage.findOne({ projectId: pid, key: 'pose:s1b1-shiva' }).lean()).orphan, true)
+})
+
+test('Copy prompt for designs and sets is ChatGPT-ready (style rules, no LoRA trigger) and recommended', async () => {
+  const p = await Project.findById(pid).lean()
+  const d = await copyPlanPrompt(p, parseSlot('design:asura'))
+  assert.equal(d.recommended, 'chatgpt')
+  assert.doesNotMatch(d.text, /kthwarli/)
+  assert.match(d.text, /White paint only .*wall \(#9D1100\)/)
+  assert.match(d.text, /side profile facing right/)
+  const s = await copyPlanPrompt(p, parseSlot('set:kailash'))
+  assert.match(s.text, /no perspective, no platforms/)
+  assert.equal((await copyPlanPrompt(p, parseSlot('beat:s1b1'))).recommended, 'kaggle')
 })
 
 // ── TTS budget + voices v2 ───────────────────────────────────────────────────

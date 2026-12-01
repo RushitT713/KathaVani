@@ -21,6 +21,7 @@ export const DirectorPlanSchema = z.object({
   title_gu: str,
   opening_title_gu: str.describe('the story title shown over the opening wide shot (Gujarati, short)'),
   moral_gu: str.describe('the closing line shown at the end (Gujarati, one short sentence), or "" for none'),
+  figure_height: z.number().min(0.2).max(0.9).optional().describe('optional: figure height as a fraction of the video frame (default 0.5); the compiler scales every figure to it'),
   characters: z.array(z.object({
     id: id.describe('the character key from the screenplay speakers / analysis (never "narrator")'),
     name_gu: str,
@@ -33,7 +34,7 @@ export const DirectorPlanSchema = z.object({
   locations: z.array(z.object({
     id,
     name_en: str,
-    set_prompt: str.describe('empty Warli set: triangle frieze, open lower-middle stage, "no people, no animals", key content in the central 16:9 band'),
+    set_prompt: str.describe('empty Warli set: flat Warli, no perspective, no platforms; triangle frieze, open lower-middle stage, "no people, no animals", key content in the central 16:9 band'),
   })).min(1),
   scenes: z.array(z.object({
     id,

@@ -41,6 +41,8 @@ Example: `worker/fixtures/bhasmasur/plan.json` (Bhasmasura, the data equivalent 
 `{image, x?, y?, enter: "popup" | "none", at: 0, pop: 0.75, phase: 0, xfade: 0.3, exit?: {at, dur}, ash?: {at, dur: 2.4}}`
 - `image`: `{"cut": "<full image>", "index": n, "empty"?: "<empty>"}` = figure n (left → right) of cutout.diff(full,
   empty = the scene's location), at its painted x, y. A plain RGBA layer file needs `x`, `y` (top-left, set pixels).
+- `scale` (actor and swap, default 1): resize the figure about its bottom-centre (the feet stay put; `x`, `y` stay the
+  unscaled top-left). The compiler uses it to bring every figure to the plan's figure height.
 - `enter: "popup"` at `at`: the hinge reveal (scaleY with overshoot, top widening 0.55 → 1). Default: `popup` if
   `at` is given, else on stage from the start.
 - `phase` offsets the breathing (±1.2 %, 3.5 s) and sway (±0.4°, 5 s), so figures don't move in sync.

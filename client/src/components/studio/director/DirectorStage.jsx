@@ -10,7 +10,9 @@ import { ErrorNote, JobLine, Loading, StatusChip } from '../common'
 const enc = encodeURIComponent
 const STATUS = { missing: 'Empty', generated: 'To review', stale: 'Stale', approved: 'Approved' }
 const CHIP = { missing: 'queued', generated: 'running', stale: 'stale', approved: 'approved' }
-const KIND = { design: 'Character designs', set: 'Empty sets', beat: 'Scene beats (method A)' }
+const KIND = { design: 'Character designs', set: 'Empty sets', beat: 'Scene beats (method A)', pose: 'Pose images' }
+// Phase 1b: LoRA designs come out plain and LoRA sets sparse with perspective → ChatGPT is the recommended route
+const VIA_CHATGPT = new Set(['design', 'set'])
 const WALL = '#9D1100'
 
 /** The director plan: read-only scenes → beats, checks + critique, Regenerate / Revise with note / Approve. */
@@ -65,6 +67,7 @@ function DirectorPanel({ project, view, act }) {
       )}
       {plan && (
         <>
+          <FigureHeight plan={plan} busy={busy} act={act} />
           <p className="small"><b>Characters:</b> {plan.characters.map((c) => `${c.name_en} (${c.name_gu}, ${c.voice})`).join(' · ')}</p>
           <ol className="director-scenes">
             {plan.scenes.map((s) => (
@@ -89,6 +92,21 @@ function DirectorPanel({ project, view, act }) {
       )}
       <ErrorNote error={act.error} />
     </section>
+  )
+}
+
+/** Per-plan figure height: the compiler scales every figure to this share of the frame (default 50 %). */
+function FigureHeight({ plan, busy, act }) {
+  const pct = Math.round((plan.figure_height ?? 0.5) * 100)
+  const [val, setVal] = useState(pct)
+  const save = () => act.mutate({ path: '/director/figure-height', body: { value: val / 100 } })
+  return (
+    <p className="row small">
+      <label htmlFor="fig-h"><b>Figure height</b></label>
+      <input id="fig-h" type="number" min={20} max={90} step={5} value={val} onChange={(e) => setVal(Number(e.target.value))} style={{ width: '5em' }} /> % of the frame
+      <button className="btn alt sm" disabled={busy || val === pct || !(val >= 20 && val <= 90)} onClick={save}>Set</button>
+      <span className="muted">Every figure is scaled to this; a figure too small to scale cleanly asks for a pose image.</span>
+    </p>
   )
 }
 
@@ -128,7 +146,7 @@ function PlanSlot({ projectId, slot, act, busy }) {
     try {
       const r = await api(`/projects/${projectId}${path}/prompt`)
       await navigator.clipboard.writeText(r.text)
-      setMsg(r.refs.length ? `Copied: attach ${r.refs.length} image(s)${r.refs.some((x) => !x.approved) ? ' (some are not approved yet)' : ''}` : 'Copied')
+      setMsg(r.recommended === 'chatgpt' ? 'Copied: paste it into ChatGPT, then Upload the result' : r.refs.length ? `Copied: attach ${r.refs.length} image(s)${r.refs.some((x) => !x.approved) ? ' (some are not approved yet)' : ''}` : 'Copied')
       setTimeout(() => setMsg(null), 6000)
     } catch (e) {
       setErr(e)
@@ -149,7 +167,10 @@ function PlanSlot({ projectId, slot, act, busy }) {
         {slot.image && <span>{slot.image.origin === 'uploaded' ? 'uploaded' : slot.image.provider === 'kaggle' ? `Kaggle · seed ${slot.image.seed ?? '–'}` : slot.image.provider}</span>}
         {slot.kind === 'beat' && slot.image && <span>{figures ? `${figures} figure(s) cut out` : 'cut-out pending'}</span>}
         {slot.kind === 'set' && slot.removeFrom && <span>made by "remove" from a full beat</span>}
+        {slot.kind === 'beat' && slot.needsPose?.length > 0 && <span className="warn-text">needs pose image: {slot.needsPose.join(', ')} (figure too small to scale)</span>}
+        {slot.kind === 'pose' && <span>placed at the beat figure's spot</span>}
       </div>
+      {VIA_CHATGPT.has(slot.kind) && !slot.approved && <p className="small muted">Recommended: Copy prompt → ChatGPT → Upload (LoRA results are plain here).</p>}
       {slot.candidates.length > 1 && (
         <div className="candidates" role="group" aria-label={`${slot.label} candidates`}>
           {slot.candidates.slice(-4).map((c) => (
@@ -162,10 +183,10 @@ function PlanSlot({ projectId, slot, act, busy }) {
       )}
       <details className="small"><summary>Prompt</summary><p className="muted">{slot.prompt}</p></details>
       <div className="slot-actions">
-        <button className="btn alt sm" disabled={busy || slot.approved} onClick={() => act.mutate({ path: `${path}/regenerate` })} title="Queue it for the next Kaggle export">Regenerate</button>
+        <button className="btn alt sm" disabled={busy || slot.approved} onClick={() => act.mutate({ path: `${path}/regenerate` })} title="Queue it for the next Kaggle export (LoRA)">{VIA_CHATGPT.has(slot.kind) ? 'Regenerate (LoRA)' : 'Regenerate'}</button>
         <button className="btn alt sm" disabled={busy} onClick={() => fileRef.current?.click()}>Upload</button>
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={upload} aria-label={`Upload an image for ${slot.label}`} />
-        <button className="btn alt sm" onClick={copy}>Copy prompt</button>
+        <button className={`btn sm ${VIA_CHATGPT.has(slot.kind) ? '' : 'alt'}`} onClick={copy}>{VIA_CHATGPT.has(slot.kind) ? 'Copy prompt for ChatGPT' : 'Copy prompt'}</button>
         {slot.kind === 'beat' && slot.image && <button className="btn alt sm" disabled={busy} onClick={() => act.mutate({ path: `${path}/remove` })} title="Make this location's empty set from this full image (method B)">Make empty set</button>}
         {slot.status !== 'missing' && (slot.approved
           ? <button className="btn alt sm" disabled={busy} onClick={() => act.mutate({ path: `${path}/approve`, body: { approved: false } })}>Unapprove</button>
@@ -200,7 +221,7 @@ function Exchange({ projectId, view, act }) {
         <input ref={fileRef} type="file" accept=".zip,application/zip" hidden onChange={onFile} />
         {(exported?.url || view.lastExport?.url) && <a className="small" href={exported?.url ?? view.lastExport.url} download>Download the last jobs zip ({exported?.count ?? view.lastExport.count} slots)</a>}
       </div>
-      <p className="small muted">Order: designs and sets first; approve them; then export again for the beats (method A needs the approved set and designs).{exported?.waiting?.length ? ` ${exported.waiting.length} beat(s) wait for approved references.` : ''}</p>
+      <p className="small muted">Order: designs and sets first (recommended via ChatGPT: Copy prompt → Upload); approve them; then export for the beats (method A needs the approved set and designs) and, after their cut-outs, for any pose images.{exported?.waiting?.length ? ` ${exported.waiting.length} beat(s) wait for approved references.` : ''}</p>
       <JobLine job={exportJob} />
       <JobLine job={importJob} />
       {imported && <p className="small muted" role="status">Imported {imported.images} image(s) into {imported.imported.length} slot(s).{imported.skipped.length ? ` Skipped: ${imported.skipped.map((s) => `${s.slot} (${s.reason})`).join('; ')}.` : ''}</p>}
